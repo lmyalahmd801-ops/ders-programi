@@ -118,6 +118,15 @@ function toast(msg, type = "") {
   setTimeout(() => t.remove(), 3200);
 }
 
+/* ---------- PWA kurulumu ---------- */
+
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  render();
+});
+
 /* ---------- tema ---------- */
 
 const darkMedia = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
@@ -920,8 +929,9 @@ function viewAyarlar() {
 
       <section class="settings-card card">
         <h2>${t("set.app", "Uygulama")}</h2>
-        <p class="desc">Telefona kurmak için tarayıcıda "Ana ekrana ekle" (Chrome: ⋮ menüsü → Ana ekrana ekle · iPhone Safari: Paylaş → Ana Ekrana Ekle) seçeneğini kullan. İnternet olmadan da açılır.</p>
+        <p class="desc">${t("set.appDesc", "Telefona kurmak için tarayıcıda \"Ana ekrana ekle\" (Chrome: ⋮ menüsü → Ana ekrana ekle · iPhone Safari: Paylaş → Ana Ekrana Ekle) seçeneğini kullan. İnternet olmadan da açılır.")}</p>
         <div class="row-actions">
+          ${deferredPrompt ? `<button class="btn" data-action="install-app">${t("set.install", "Ana ekrana kur")}</button>` : ""}
           <button class="btn btn-danger btn-sm" data-action="reset-all">Tüm verileri sıfırla</button>
         </div>
       </section>
@@ -1148,6 +1158,16 @@ document.addEventListener("click", async (e) => {
     case "lang-set":
       store.saveSettings({ lang: el.dataset.id });
       break;
+
+    case "install-app": {
+      if (!deferredPrompt) break;
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice.catch(() => null);
+      deferredPrompt = null;
+      if (choice && choice.outcome === "accepted") toast(t("set.installed", "Uygulama kuruldu"), "ok");
+      render();
+      break;
+    }
 
     case "ders-tab": location.hash = `#/ders/${el.dataset.subject}/${el.dataset.tab}`; break;
     case "scenario-select":

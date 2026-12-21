@@ -139,6 +139,8 @@ const EN = {
   "set.app": "App",
   "set.appDesc": "To install on your phone use \"Add to Home screen\" in your browser. It also works offline.",
   "set.reset": "Reset all data",
+  "set.install": "Install on home screen",
+  "set.installed": "App installed",
   // durumlar
   "sync.local": "Local only",
   "sync.pending": "changes pending",

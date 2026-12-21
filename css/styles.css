@@ -970,6 +970,25 @@ button { font-family: inherit; font-size: inherit; }
 .search-hit .sh-main strong { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-hit .sh-main small { color: var(--muted); font-size: 11.5px; }
 
+/* ---------- Günlük hedef ---------- */
+
+.goal-card { display: flex; align-items: center; gap: 16px; padding: 13px 18px; margin-bottom: 4px; }
+.goal-ring-wrap { position: relative; width: 52px; height: 52px; flex: 0 0 auto; }
+.goal-ring-num {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-size: 16px; font-weight: 600;
+}
+.goal-ring-num small { font-size: 10px; color: var(--muted); font-family: var(--font-ui); margin-left: 1px; }
+.goal-main { flex: 1; min-width: 0; }
+.goal-title { font-weight: 700; font-size: 13.5px; }
+.goal-sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
+.goal-week { display: flex; gap: 5px; margin-top: 8px; }
+.wk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--paper-deep); border: 1px solid var(--line-strong); }
+.wk-dot.filled { background: var(--terra); border-color: var(--terra); }
+.wk-dot.now { box-shadow: 0 0 0 2px var(--terra-soft); }
+.wk-dot.future { opacity: 0.45; }
+
 /* Baskı */
 @media print {
   .sidebar, .tabbar, .topbar, .page-actions, .icon-btn, .btn { display: none !important; }

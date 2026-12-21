@@ -350,6 +350,65 @@ function pomoCard() {
     </div>`;
 }
 
+/* ---------- günlük hedef & seri ---------- */
+
+function unitsOn(iso) {
+  const dayStart = parseDate(iso).getTime();
+  const dayEnd = dayStart + 86400000;
+  let n = 0;
+  for (const c of ["tasks", "homework"]) {
+    for (const r of store.list(c)) {
+      if (r.done && r.updatedAt >= dayStart && r.updatedAt < dayEnd) n += 1;
+    }
+  }
+  n += store.list("pomos").filter((p) => p.date === iso).length;
+  return n;
+}
+
+function streakDays() {
+  let n = 0;
+  let day = todayISO();
+  if (unitsOn(day) === 0) day = addDays(day, -1);
+  while (unitsOn(day) > 0 && n < 400) {
+    n += 1;
+    day = addDays(day, -1);
+  }
+  return n;
+}
+
+function goalCard() {
+  const GOAL = 3;
+  const today = todayISO();
+  const units = unitsOn(today);
+  const streak = streakDays();
+  const C = 2 * Math.PI * 20;
+  const frac = Math.min(1, units / GOAL);
+  const monday = addDays(today, -weekdayIndex());
+  const weekDots = Array.from({ length: 7 }, (_, i) => {
+    const iso = addDays(monday, i);
+    const future = iso > today;
+    const filled = !future && unitsOn(iso) > 0;
+    return `<span class="wk-dot ${filled ? "filled" : ""} ${iso === today ? "now" : ""} ${future ? "future" : ""}" title="${esc(fmtDateShort(iso))}"></span>`;
+  }).join("");
+
+  return `
+    <div class="card goal-card">
+      <div class="goal-ring-wrap">
+        <svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" fill="none" stroke="var(--paper-deep)" stroke-width="4"/>
+          <circle cx="24" cy="24" r="20" fill="none" stroke="var(--terra)" stroke-width="4" stroke-linecap="round"
+            stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - frac)).toFixed(1)}" transform="rotate(-90 24 24)"/>
+        </svg>
+        <span class="goal-ring-num">${Math.min(units, 99)}<small>/${GOAL}</small></span>
+      </div>
+      <div class="goal-main">
+        <div class="goal-title">${t("goal.title", "Bugünkü hedef")}</div>
+        <div class="goal-sub">${units}/${GOAL} ${t("goal.done", "tamamlandı")}${streak ? ` · ${streak} ${t("goal.streak", "gün seri")}` : ""}</div>
+        <div class="goal-week">${weekDots}</div>
+      </div>
+    </div>`;
+}
+
 /* ---------- görünümler ---------- */
 
 function viewBugun() {
@@ -439,6 +498,7 @@ function viewBugun() {
       </div>
     </div>
     ${hero}
+    ${goalCard()}
 
     <div class="section-title"><h2>${t("bugun.lessons", "Bugünün dersleri")}</h2><span class="hint">${lessons.length ? `${lessons[0].start || ""}–${lessons[lessons.length - 1].end || ""}` : ""}</span></div>
     <div class="card">${lessonList}</div>

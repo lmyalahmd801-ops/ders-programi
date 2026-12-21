@@ -171,6 +171,9 @@ const EN = {
   "search.kind.hw": "Homework",
   "search.kind.exam": "Exam",
   "search.kind.task": "Task",
+  "goal.title": "Today's goal",
+  "goal.done": "done",
+  "goal.streak": "day streak",
   // gün adları
   "day.0": "Monday",
   "day.1": "Tuesday",

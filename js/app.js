@@ -1254,7 +1254,7 @@ async function authFlow(mode, email, password) {
   const exams = store.list("exams");
   for (const d of OYSS_DATES) {
     if (!exams.some((e) => e.subjectId === d.subjectId && e.date === d.date)) {
-      store.upsert("exams", { id: store.uid(), subjectId: d.subjectId, title: d.title, date: d.date, time: "", room: "", topics: d.note || "" }, { silent: true });
+      store.upsert("exams", { id: `E${d.subjectId}-${d.date}`, subjectId: d.subjectId, title: d.title, date: d.date, time: "", room: "", topics: d.note || "" }, { silent: true });
     }
   }
 })();

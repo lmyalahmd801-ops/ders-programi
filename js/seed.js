@@ -84,4 +84,4 @@ export const DAY_NAMES = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma
 
 /* Seed verisi değiştiğinde artır: eski tarayıcı verileri otomatik güncellenir
    (yalnızca ders programı ve öğretmen adları; notlar/ödevler korunur). */
-export const SEED_VERSION = 2;
+export const SEED_VERSION = 3;

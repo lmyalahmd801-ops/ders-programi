@@ -61,7 +61,7 @@ function seedState(s) {
     deleted: false,
   }));
   s.lessons = LESSONS.map((l) => ({
-    id: uid(),
+    id: `L${l.day}-${l.period}`,
     day: l.day,
     period: l.period,
     subjectId: l.subjectId,
@@ -82,7 +82,7 @@ function seedState(s) {
 function migrateSeed(s) {
   const t = nowMs();
   s.lessons = LESSONS.map((l) => ({
-    id: uid(),
+    id: `L${l.day}-${l.period}`,
     day: l.day,
     period: l.period,
     subjectId: l.subjectId,

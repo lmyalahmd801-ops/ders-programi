@@ -875,6 +875,10 @@ async function runSync(silent = false) {
     if (!silent) location.hash = "#/ayarlar";
     return;
   }
+  if (!navigator.onLine) {
+    if (!silent) toast("İnternet yok · çevrimdışı çalışmaya devam edebilirsin", "err");
+    return;
+  }
   try {
     setSyncBadge("pending", "Eşitleniyor…");
     const res = await sync.syncNow((msg) => setSyncBadge("pending", msg));
@@ -1262,10 +1266,13 @@ async function authFlow(mode, email, password) {
 store.subscribe(() => render());
 render();
 
-// Çevrimiçiyse sessizce eşitle
+// Çevrimiçiyse sessizce eşitle; internet geri gelince otomatik eşitle
 if (sync.isSignedIn()) {
   setTimeout(() => runSync(true), 1200);
 }
+window.addEventListener("online", () => {
+  if (sync.isSignedIn()) runSync(true);
+});
 
 // Çevrimdışı kullanım (service worker)
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

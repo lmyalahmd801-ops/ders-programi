@@ -103,13 +103,35 @@ async function ensureFreshSession() {
   const ses = session();
   if (!ses) throw new Error("Önce giriş yap");
   if (Date.now() < ses.expires_at) return ses;
-  const data = await request("/auth/v1/token?grant_type=refresh_token", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: { refresh_token: ses.refresh_token },
-  });
-  saveSettings({ session: normalizeSession(data) });
-  return getState().settings.session;
+
+  // Başka bir sekme jetonu çoktan yenilemiş olabilir (refresh token tek kullanımlık)
+  try {
+    const disk = JSON.parse(localStorage.getItem("dersProgrami.v1") || "{}");
+    const diskSes = disk.settings && disk.settings.session;
+    if (diskSes && diskSes.access_token && diskSes.access_token !== ses.access_token && Date.now() < diskSes.expires_at) {
+      saveSettings({ session: diskSes });
+      return diskSes;
+    }
+  } catch { /* yoksay */ }
+
+  const doRefresh = async () => {
+    const data = await request("/auth/v1/token?grant_type=refresh_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: { refresh_token: session().refresh_token },
+    });
+    saveSettings({ session: normalizeSession(data) });
+    return getState().settings.session;
+  };
+
+  if (navigator.locks && navigator.locks.request) {
+    return navigator.locks.request("ders-token-refresh", async () => {
+      const again = session();
+      if (again && Date.now() < again.expires_at) return again;
+      return doRefresh();
+    });
+  }
+  return doRefresh();
 }
 
 /* ---------- Kayıt senkronizasyonu ---------- */
@@ -125,6 +147,38 @@ export async function syncNow(onProgress = () => {}) {
   const ses = await ensureFreshSession();
   const userId = ses.user_id;
   if (!userId) throw new Error("Oturum bilgisi eksik; tekrar giriş yap");
+
+  onProgress("Sunucudaki yenilikler alınıyor…");
+  const since = getState().settings.lastSyncAt || 0;
+  let path = "/rest/v1/records?select=collection,record_id,data,updated_at,deleted,synced_at&order=synced_at.asc";
+  if (since) path += `&synced_at=gt.${encodeURIComponent(new Date(since).toISOString())}`;
+
+  const PAGE = 1000;
+  let offset = 0;
+  let pulled = 0;
+  let maxSyncedMs = 0;
+  for (;;) {
+    const rows = await request(`${path}&limit=${PAGE}&offset=${offset}`, {
+      headers: { Range: `${offset}-${offset + PAGE - 1}` },
+    });
+    if (!rows || rows.length === 0) break;
+    for (const row of rows) {
+      if (row.synced_at) maxSyncedMs = Math.max(maxSyncedMs, Date.parse(row.synced_at));
+      if (!row.data) continue;
+      mergeRemote(row.collection, row.record_id, row.data, row.updated_at);
+      pulled += 1;
+    }
+    if (rows.length < PAGE) break;
+    offset += PAGE;
+  }
+  persistAfterSync();
+
+  // İmleç sunucu saatinden: istemci saati kaymış olsa da satır atlanmaz.
+  // 5 dk örtüşme bırakılır; birleştirme aynı kaydı tekrar alsa da zararsızdır.
+  let cursor = since;
+  if (maxSyncedMs) cursor = Math.max(0, maxSyncedMs - 300000);
+  else if (!since) cursor = Date.now() - 300000;
+  saveSettings({ lastSyncAt: cursor });
 
   onProgress("Değişiklikler yükleniyor…");
   const pushRows = [];
@@ -157,32 +211,10 @@ export async function syncNow(onProgress = () => {}) {
   const pushedAt = Date.now();
   for (const row of pushRows) markSynced(row.collection, row.record_id, pushedAt);
 
-  onProgress("Sunucudaki yenilikler alınıyor…");
-  const since = getState().settings.lastSyncAt || 0;
-  let path = "/rest/v1/records?select=collection,record_id,data,updated_at,deleted&order=synced_at.asc";
-  if (since) path += `&synced_at=gt.${encodeURIComponent(new Date(since).toISOString())}`;
-
-  const PAGE = 1000;
-  let offset = 0;
-  let pulled = 0;
-  for (;;) {
-    const rows = await request(`${path}&limit=${PAGE}&offset=${offset}`, {
-      headers: { Range: `${offset}-${offset + PAGE - 1}` },
-    });
-    if (!rows || rows.length === 0) break;
-    for (const row of rows) {
-      if (!row.data) continue;
-      mergeRemote(row.collection, row.record_id, row.data, row.updated_at);
-      pulled += 1;
-    }
-    if (rows.length < PAGE) break;
-    offset += PAGE;
-  }
-
   onProgress("Dosyalar eşitleniyor…");
   await syncFiles(userId, onProgress);
 
-  saveSettings({ lastSyncAt: Date.now(), lastSyncStatus: "ok" });
+  saveSettings({ lastSyncStatus: "ok" });
   persistAfterSync();
   return { pushed: pushRows.length, pulled };
 }

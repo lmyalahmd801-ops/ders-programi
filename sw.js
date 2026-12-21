@@ -1,5 +1,7 @@
-/* Service worker: çevrimdışı kullanım için uygulama kabuğunu önbelleğe alır. */
-const CACHE = "ders-programi-v1";
+/* Service worker: çevrimdışı kullanım + hızlı açılış.
+   - Sayfa gezinmeleri: ağ (3.5 sn zaman aşımı), yoksa önbellekteki uygulama.
+   - Diğer istekler: stale-while-revalidate (önce önbellek, arkada güncelle). */
+const CACHE = "ders-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -37,6 +39,21 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function handleNavigate(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await Promise.race([
+      fetch(req),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3500)),
+    ]);
+    if (res && res.ok) cache.put("./index.html", res.clone()).catch(() => {});
+    return res;
+  } catch {
+    const cached = await cache.match("./index.html");
+    return cached || Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -45,22 +62,20 @@ self.addEventListener("fetch", (event) => {
   const isFont = url.hostname.endsWith("fonts.googleapis.com") || url.hostname.endsWith("fonts.gstatic.com");
   if (!sameOrigin && !isFont) return;
 
-  // Sayfa gezinmeleri: önce ağ, yoksa önbellekteki index.html
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match("./index.html")));
+    event.respondWith(handleNavigate(req));
     return;
   }
 
-  // Önce ağ (güncel kalsın), çevrimdışıysa önbellek
-  event.respondWith(
-    fetch(req)
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(req);
+    const network = fetch(req)
       .then((res) => {
-        if (res.ok || res.type === "opaque") {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
+        if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone()).catch(() => {});
         return res;
       })
-      .catch(() => caches.match(req))
-  );
+      .catch(() => null);
+    return cached || (await network) || Response.error();
+  })());
 });

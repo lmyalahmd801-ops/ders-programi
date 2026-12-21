@@ -129,16 +129,22 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      // Eski sürümlerle uyum: eksik alanları tamamla
-      const base = emptyState();
-      const merged = { ...base, ...parsed, settings: { ...base.settings, ...(parsed.settings || {}) } };
-      for (const c of COLLECTIONS) if (!Array.isArray(merged[c])) merged[c] = [];
-      if ((merged.settings.seedVersion || 0) < SEED_VERSION) {
-        migrateSeed(merged);
-        try { localStorage.setItem(KEY, JSON.stringify(merged)); } catch { /* yoksay */ }
+      try {
+        const parsed = JSON.parse(raw);
+        // Eski sürümlerle uyum: eksik alanları tamamla
+        const base = emptyState();
+        const merged = { ...base, ...parsed, settings: { ...base.settings, ...(parsed.settings || {}) } };
+        for (const c of COLLECTIONS) if (!Array.isArray(merged[c])) merged[c] = [];
+        if ((merged.settings.seedVersion || 0) < SEED_VERSION) {
+          migrateSeed(merged);
+          try { localStorage.setItem(KEY, JSON.stringify(merged)); } catch { /* yoksay */ }
+        }
+        return merged;
+      } catch (parseErr) {
+        // Bozuk veriyi silmeden önce yedekle
+        try { localStorage.setItem(`${KEY}.corrupt.${Date.now()}`, raw); } catch { /* yer yoksa yoksay */ }
+        console.warn("Yerel veri bozuk; yedeklendi:", parseErr);
       }
-      return merged;
     }
   } catch (err) {
     console.warn("Yerel veri okunamadı:", err);
@@ -158,8 +164,13 @@ export function getState() {
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
+    return true;
   } catch (err) {
     console.warn("Veri kaydedilemedi:", err);
+    try {
+      window.dispatchEvent(new CustomEvent("dp-storage-error", { detail: String(err && err.message || err) }));
+    } catch { /* pencere yoksa yoksay */ }
+    return false;
   }
 }
 
@@ -170,6 +181,19 @@ function emit(detail) {
 export function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+/* Başka bir sekmede değişiklik olduysa bellekteki durumu tazele */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    try {
+      state = load();
+      emit({ type: "external" });
+    } catch (err) {
+      console.warn("Dış değişiklik okunamadı:", err);
+    }
+  });
 }
 
 export function saveSettings(patch) {
@@ -234,7 +258,7 @@ export function mergeRemote(collection, recordId, remoteData, remoteUpdatedAt) {
   if (idx === -1) {
     arr.push(incoming);
   } else if (remoteUpdatedAt > (arr[idx].updatedAt || 0)) {
-    arr[idx] = { ...incoming, syncedAt: arr[idx].syncedAt };
+    arr[idx] = incoming;
   } else {
     arr[idx].syncedAt = nowMs();
   }
@@ -277,7 +301,14 @@ export function persistAfterSync() {
 }
 
 export function exportJSON() {
-  return JSON.stringify(getState(), null, 2);
+  // Güvenlik: oturum jetonları ve sunucu anahtarı yedeğe dahil edilmez
+  const copy = JSON.parse(JSON.stringify(getState()));
+  if (copy.settings) {
+    copy.settings.session = null;
+    copy.settings.supabaseKey = "";
+    copy.settings.supabaseUrl = "";
+  }
+  return JSON.stringify(copy, null, 2);
 }
 
 export function importJSON(text) {
@@ -285,7 +316,15 @@ export function importJSON(text) {
   if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.subjects)) {
     throw new Error("Geçersiz yedek dosyası");
   }
-  state = parsed;
+  getState();
+  // Mevcut durumu önce yedekle
+  try { localStorage.setItem(`${KEY}.before-import`, JSON.stringify(state)); } catch { /* yoksay */ }
+
+  // Sunucu/oturum ayarları korunur, diğer ayarlar yedekten gelir
+  const keep = state.settings;
+  const merged = { ...emptyState(), ...parsed, settings: { ...(parsed.settings || {}), ...keep } };
+  for (const c of COLLECTIONS) if (!Array.isArray(merged[c])) merged[c] = [];
+  state = merged;
   persist();
   emit({ type: "import" });
 }

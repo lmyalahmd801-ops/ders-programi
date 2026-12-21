@@ -47,13 +47,17 @@ function weekdayIndex(d = new Date()) { return (d.getDay() + 6) % 7; } // 0 = Pa
 let lang = "tr";
 let t = (k, f) => f || k;
 const NAV_TR = { bugun: "Bugün", sinavlar: "Sınavlar", odevler: "Ödevler", takvim: "Takvim", program: "Ders Programı", dersler: "Dersler", ayarlar: "Ayarlar" };
+const TAB_SHORT = { program: ["Program", "Schedule"] };
 function dayName(i) { return t("day." + i, DAY_NAMES[i]); }
 function monthName(i) { return t("month." + i, MONTHS_LONG[i]); }
 function applyNavLang() {
   $$("[data-nav]").forEach((a) => {
     const key = a.dataset.nav;
     if (!(key in NAV_TR)) return;
-    const label = t("nav." + key, NAV_TR[key]);
+    let label = t("nav." + key, NAV_TR[key]);
+    if (a.closest(".tabbar") && TAB_SHORT[key]) {
+      label = lang === "en" ? TAB_SHORT[key][1] : TAB_SHORT[key][0];
+    }
     const span = a.querySelector("span");
     if (span) span.textContent = label;
     else {
@@ -176,6 +180,7 @@ function searchAll(q) {
 function renderSearchResults(q) {
   const box = $("#search-results");
   if (!box) return;
+  searchActive = 0;
   const results = searchAll(q);
   if (!q.trim() || q.trim().length < 2) {
     box.innerHTML = `<div class="empty" style="border:none">${t("search.hint", "Yazmaya başla…")}</div>`;
@@ -185,14 +190,23 @@ function renderSearchResults(q) {
     box.innerHTML = `<div class="empty" style="border:none">${t("search.none", "Sonuç yok")}</div>`;
     return;
   }
-  box.innerHTML = results.map((r) => `
-    <a class="search-hit" href="${r.href}">
+  box.innerHTML = results.map((r, i) => `
+    <a class="search-hit ${i === 0 ? "active" : ""}" href="${r.href}">
       <span class="chip chip-quiet">${esc(r.kind)}</span>
       <span class="sh-main"><strong>${esc(r.title)}</strong><small>${esc(r.meta)}</small></span>
     </a>`).join("");
 }
 
+let searchActive = 0;
+
+function highlightSearch() {
+  const hits = $$(".search-hit");
+  hits.forEach((h, i) => h.classList.toggle("active", i === searchActive));
+  if (hits[searchActive]) hits[searchActive].scrollIntoView({ block: "nearest" });
+}
+
 function openSearch() {
+  lockBackground();
   const root = $("#modal-root");
   root.innerHTML = `
     <div class="modal-overlay">
@@ -214,9 +228,30 @@ function openSearch() {
   renderSearchResults("");
 }
 
+/* ---------- erişilebilirlik yardımcıları ---------- */
+
+function linkLabels(root = document) {
+  $$(".field", root).forEach((f) => {
+    const label = f.querySelector("label");
+    const input = f.querySelector("input, select, textarea");
+    if (label && input) {
+      if (!input.id) input.id = "f_" + Math.random().toString(36).slice(2, 9);
+      if (!label.htmlFor) label.htmlFor = input.id;
+    }
+  });
+}
+
+let lastFocus = null;
+function lockBackground() {
+  lastFocus = document.activeElement;
+  const appEl = $(".app");
+  if (appEl) appEl.inert = true;
+}
+
 /* ---------- modal ---------- */
 
 function openModal({ title, body, submitLabel = t("common.save", "Kaydet"), cancelLabel = t("common.cancel", "Vazgeç"), onSubmit }) {
+  lockBackground();
   const root = $("#modal-root");
   root.innerHTML = `
     <div class="modal-overlay">
@@ -246,9 +281,18 @@ function openModal({ title, body, submitLabel = t("common.save", "Kaydet"), canc
     const first = $("input, select, textarea", root);
     if (first) first.focus();
   }, 60);
+  linkLabels(root);
 }
 
-function closeModal() { $("#modal-root").innerHTML = ""; }
+function closeModal() {
+  $("#modal-root").innerHTML = "";
+  const appEl = $(".app");
+  if (appEl) appEl.inert = false;
+  if (lastFocus && lastFocus.isConnected) {
+    try { lastFocus.focus(); } catch { /* yoksay */ }
+  }
+  lastFocus = null;
+}
 
 /* ---------- ders / ders programı yardımcıları ---------- */
 
@@ -409,6 +453,28 @@ function goalCard() {
     </div>`;
 }
 
+/* ---------- istatistik şeridi ---------- */
+
+function statsStrip() {
+  const next = upcomingExams()[0];
+  const openHw = store.list("homework").filter((h) => !h.done).length;
+  const monday = addDays(todayISO(), -weekdayIndex());
+  const weekHours = store.list("slots").filter((s) => s.date >= monday && s.date <= todayISO()).length;
+  const streak = streakDays();
+  const item = (num, label, color) => `
+    <div class="stat">
+      <strong style="color:${color}">${num}</strong>
+      <span>${label}</span>
+    </div>`;
+  return `
+    <div class="stats-strip">
+      ${item(next ? daysUntil(next.date) : "–", t("stat.examDays", "sınava gün"), "var(--terra)")}
+      ${item(openHw, t("stat.openHw", "açık ödev"), "var(--blue)")}
+      ${item(weekHours, t("stat.weekHours", "saat / hafta"), "var(--accent)")}
+      ${item(streak, t("stat.streak", "gün seri"), "var(--gold)")}
+    </div>`;
+}
+
 /* ---------- görünümler ---------- */
 
 function viewBugun() {
@@ -499,6 +565,7 @@ function viewBugun() {
     </div>
     ${hero}
     ${goalCard()}
+    ${statsStrip()}
 
     <div class="section-title"><h2>${t("bugun.lessons", "Bugünün dersleri")}</h2><span class="hint">${lessons.length ? `${lessons[0].start || ""}–${lessons[lessons.length - 1].end || ""}` : ""}</span></div>
     <div class="card">${lessonList}</div>
@@ -734,7 +801,7 @@ function viewProgram() {  const wi = weekdayIndex();
     const cells = [1, 2, 3, 4, 5].map((day) => {
       const l = byCell.get(`${day}:${period}`);
       const isToday = day === wi + 1;
-      return `<td class="${isToday ? "today-col" : ""}" data-action="lesson-edit" data-day="${day}" data-period="${period}" style="cursor:pointer;min-width:104px">
+      return `<td class="${isToday ? "today-col" : ""}" data-action="lesson-edit" data-day="${day}" data-period="${period}" tabindex="0" role="button" aria-label="${esc(DAY_NAMES[day - 1] + " " + period + ". ders")}" style="cursor:pointer;min-width:104px">
         ${l ? `<div class="lesson">
             <span class="s" style="color:${esc(subjectColor(l.subjectId))}">${esc(subjectShort(l.subjectId))}</span>
             <span class="t">${esc(l.teacher || "")}</span>
@@ -1174,6 +1241,7 @@ function render() {
   const { view, rest } = parseHash();
   lang = store.getState().settings.lang || "tr";
   t = makeT(lang);
+  document.documentElement.lang = lang;
   const v = $("#view");
   let html = "";
   switch (view) {
@@ -1188,6 +1256,7 @@ function render() {
     default: html = viewBugun();
   }
   v.innerHTML = html;
+  linkLabels(v);
   if (view === "bugun") updatePomoUI();
 
   const navKey = NAV_ALIAS[view] || view;
@@ -1519,8 +1588,9 @@ document.addEventListener("click", async (e) => {
     /* eşitleme */
     case "sync-now": runSync(); break;
     case "auth-out":
+      store.saveSettings({ lastSyncAt: 0 });
       await sync.signOut();
-      toast("Çıkış yapıldı");
+      toast(t("set.signedOut", "Çıkış yapıldı"));
       render();
       break;
 
@@ -1562,6 +1632,7 @@ document.addEventListener("submit", (e) => {
       store.saveSettings({
         supabaseUrl: String(fd.get("supabaseUrl") || "").trim(),
         supabaseKey: String(fd.get("supabaseKey") || "").trim(),
+        lastSyncAt: 0,
       });
       toast("Sunucu bilgileri kaydedildi", "ok");
       render();
@@ -1629,6 +1700,23 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     openSearch();
+    return;
+  }
+  if (e.target.id !== "search-input") return;
+  const hits = $$(".search-hit");
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const delta = e.key === "ArrowDown" ? 1 : -1;
+    searchActive = Math.min(hits.length - 1, Math.max(0, searchActive + delta));
+    highlightSearch();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const hit = hits[searchActive];
+    if (hit) {
+      const href = hit.getAttribute("href");
+      closeModal();
+      location.hash = href;
+    }
   }
 });
 
@@ -1674,6 +1762,7 @@ function exportBackup() {
 }
 
 async function authFlow(mode, email, password) {
+  const prevUserId = (store.getState().settings.session || {}).user_id || null;
   try {
     if (mode === "signup") {
       const res = await sync.signUp(email, password);
@@ -1685,6 +1774,10 @@ async function authFlow(mode, email, password) {
     } else {
       await sync.signIn(email, password);
       toast("Giriş yapıldı", "ok");
+    }
+    const newUserId = (store.getState().settings.session || {}).user_id || null;
+    if (prevUserId && newUserId && prevUserId !== newUserId) {
+      store.saveSettings({ lastSyncAt: 0 });
     }
     render();
     if (sync.isSignedIn()) runSync(true);
@@ -1721,10 +1814,18 @@ window.addEventListener("online", () => {
   render();
 });
 window.addEventListener("offline", () => render());
+window.addEventListener("dp-storage-error", () => {
+  toast(t("storage.error", "Depolama dolu olabilir: son değişiklik kaydedilemedi. Yer açıp tekrar dene."), "err");
+});
 
 // Çevrimdışı kullanım (service worker)
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch((err) => console.warn("SW kaydı başarısız:", err));
   });
+}
+
+// Depolama kalıcılığı: PDF'ler ve yerel veriler disk baskısı altında silinmesin
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
 }

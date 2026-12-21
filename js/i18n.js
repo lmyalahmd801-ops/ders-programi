@@ -141,6 +141,8 @@ const EN = {
   "set.reset": "Reset all data",
   "set.install": "Install on home screen",
   "set.installed": "App installed",
+  "set.signedOut": "Signed out",
+  "storage.error": "Storage may be full: the last change could not be saved. Free some space and try again.",
   // durumlar
   "sync.local": "Local only",
   "sync.pending": "changes pending",

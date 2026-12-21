@@ -12,6 +12,7 @@ import { BOOK_PAGES } from "./book-pages.js";
 import { OFFICIAL_LINKS, OFFICIAL_LINKS_GENERAL, OYSS_DATES, EXAM_SYSTEM, EXTRA_CURRICULUM } from "./content.js";
 import { makeT } from "./i18n.js";
 import { PRACTICE } from "./practice-data.js";
+import { FLASHCARDS } from "./flashcards-data.js";
 
 /* ---------- yardımcılar ---------- */
 
@@ -1102,9 +1103,33 @@ function tabDosyalar(subject) {
 const DERS_TABS = [
   ["konular", "Konular"],
   ["senaryolar", "Senaryolar"],
+  ["kartlar", "Kartlar"],
   ["notlar", "Notlar"],
   ["dosyalar", "PDF'ler"],
 ];
+
+let cardState = { idx: 0, flipped: false };
+
+function tabKartlar(subject) {
+  const deck = FLASHCARDS[subject.id] || [];
+  if (!deck.length) {
+    return `<div class="empty"><strong>${t("kart.empty", "Kart destesi yok")}</strong>${t("kart.emptyHint", "Bu ders için henüz bilgi kartı eklenmedi.")}</div>`;
+  }
+  const i = Math.min(cardState.idx, deck.length - 1);
+  const card = deck[i];
+  return `
+    <div class="card fc-card" data-action="card-flip" role="button" tabindex="0" aria-label="${esc(card.front)}">
+      <div class="fc-meta">${esc(card.topic || "")} · ${i + 1}/${deck.length}</div>
+      <div class="fc-front">${esc(card.front)}</div>
+      ${cardState.flipped
+        ? `<div class="fc-back">${esc(card.back)}</div>`
+        : `<div class="fc-hint">${t("kart.tap", "Cevabı görmek için dokun")}</div>`}
+    </div>
+    <div class="fc-actions">
+      <button class="btn btn-ghost" data-action="card-prev" data-subject="${esc(subject.id)}">← ${t("kart.prev", "Önceki")}</button>
+      <button class="btn" data-action="card-next" data-subject="${esc(subject.id)}">${t("kart.next", "Sonraki")} →</button>
+    </div>`;
+}
 
 function viewDers(id, tab = "konular") {
   const subject = subjOf(id);
@@ -1113,9 +1138,10 @@ function viewDers(id, tab = "konular") {
   const files = store.list("files").filter((f) => f.subjectId === id).length;
   const sc = KSDT[id] ? KSDT[id].scenarios.length : 0;
 
-  const counts = { konular: "", senaryolar: sc ? String(sc) : "", notlar: notes ? String(notes) : "", dosyalar: files ? String(files) : "" };
+  const counts = { konular: "", senaryolar: sc ? String(sc) : "", kartlar: (FLASHCARDS[id] || []).length ? String(FLASHCARDS[id].length) : "", notlar: notes ? String(notes) : "", dosyalar: files ? String(files) : "" };
   const body =
     tab === "senaryolar" ? tabSenaryolar(subject)
+    : tab === "kartlar" ? tabKartlar(subject)
     : tab === "notlar" ? tabNotlar(subject)
     : tab === "dosyalar" ? tabDosyalar(subject)
     : tabKonular(subject);
@@ -1548,6 +1574,23 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "cal-select": calSelected = id; render(); break;
+
+    /* kartlar */
+    case "card-flip": cardState.flipped = !cardState.flipped; render(); break;
+    case "card-next": {
+      const n = (FLASHCARDS[el.dataset.subject] || []).length || 1;
+      cardState.idx = (cardState.idx + 1) % n;
+      cardState.flipped = false;
+      render();
+      break;
+    }
+    case "card-prev": {
+      const n = (FLASHCARDS[el.dataset.subject] || []).length || 1;
+      cardState.idx = (cardState.idx - 1 + n) % n;
+      cardState.flipped = false;
+      render();
+      break;
+    }
 
     /* sınavlar */
     case "exam-add": examForm(); break;

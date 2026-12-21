@@ -978,6 +978,18 @@ function render() {
     const now = new Date();
     chip.textContent = `${dayName(weekdayIndex(now))}, ${now.getDate()} ${MONTHS_SHORT[now.getMonth()]}`;
   }
+  const net = $("#net-chip");
+  if (net) net.hidden = navigator.onLine;
+
+  const sinavTab = $('.tabbar a[data-nav="sinavlar"]');
+  if (sinavTab) {
+    sinavTab.querySelector(".tab-badge")?.remove();
+    const nx = upcomingExams()[0];
+    if (nx) {
+      const n = daysUntil(nx.date);
+      sinavTab.insertAdjacentHTML("beforeend", `<em class="tab-badge">${n <= 0 ? "!" : n}</em>`);
+    }
+  }
   updateSyncBadge();
 }
 
@@ -1366,7 +1378,9 @@ document.addEventListener("keydown", (e) => {
 
 window.addEventListener("hashchange", () => {
   closeModal();
-  render();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (document.startViewTransition && !reduced) document.startViewTransition(() => render());
+  else render();
 });
 
 /* ---------- dosya işlemleri ---------- */
@@ -1444,7 +1458,9 @@ if (sync.isSignedIn()) {
 }
 window.addEventListener("online", () => {
   if (sync.isSignedIn()) runSync(true);
+  render();
 });
+window.addEventListener("offline", () => render());
 
 // Çevrimdışı kullanım (service worker)
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

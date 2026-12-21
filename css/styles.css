@@ -769,6 +769,65 @@ button { font-family: inherit; font-size: inherit; }
   to { opacity: 1; transform: none; }
 }
 
+/* Sekme geçişleri (destekleyen tarayıcıda yumuşak geçiş) */
+::view-transition-old(root) { animation: vt-out 0.16s ease both; }
+::view-transition-new(root) { animation: vt-in 0.2s ease both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* Aktif sekme göstergesi */
+.tabbar a { position: relative; transition: color 0.18s ease; }
+.tabbar a > * { position: relative; z-index: 1; }
+.tabbar a::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 46px;
+  height: 26px;
+  margin-left: -23px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+.tabbar a.active::before { opacity: 1; transform: scale(1); }
+.tabbar a svg { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1.2); }
+.tabbar a.active svg { transform: translateY(-1px) scale(1.1); }
+
+.nav a { transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease; }
+.nav a.active { transform: translateX(2px); }
+
+/* Basma geri bildirimi */
+.btn:active, .icon-btn:active, .chip:active, .level-pill:active { transform: scale(0.97); }
+.level-pill, .chip { transition: transform 0.08s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
+
+/* Görev işaretlenince küçük pop */
+.task .check[aria-checked="true"] { animation: check-pop 0.24s ease; }
+@keyframes check-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+/* Kısa durum rozetleri */
+.tab-badge {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 22px);
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--terra);
+  color: #fff;
+  border-radius: 99px;
+  padding: 0 5px;
+  line-height: 14px;
+  min-width: 14px;
+  text-align: center;
+}
+
 /* Hızlı ekleme formu */
 .quick-form {
   display: flex;

@@ -144,6 +144,76 @@ if (darkMedia && darkMedia.addEventListener) {
 }
 applyTheme();
 
+/* ---------- arama ---------- */
+
+function searchAll(q) {
+  q = q.trim().toLowerCase();
+  if (q.length < 2) return [];
+  const out = [];
+  const hit = (text) => String(text || "").toLowerCase().includes(q);
+  const push = (kind, title, meta, href) => out.push({ kind, title, meta, href });
+
+  for (const s of store.list("subjects")) {
+    if (hit(s.name) || hit(s.teacher)) push(t("search.kind.subject", "Ders"), s.name, s.teacher || "", `#/ders/${s.id}/konular`);
+  }
+  for (const n of store.list("notes")) {
+    if (hit(n.title) || hit(n.body)) push(t("search.kind.note", "Not"), n.title || t("modal.noteBody", "Not"), `${subjectShort(n.subjectId)} · ${fmtDateShort(isoDate(new Date(n.updatedAt || Date.now())))}`, `#/ders/${n.subjectId}/notlar`);
+  }
+  for (const h of store.list("homework")) {
+    if (hit(h.title)) push(t("search.kind.hw", "Ödev"), h.title, `${subjectShort(h.subjectId)} · ${fmtDateShort(h.due)}`, "#/odevler");
+  }
+  for (const e of store.list("exams")) {
+    if (hit(subjectName(e.subjectId)) || hit(e.title) || hit(e.topics)) {
+      push(t("search.kind.exam", "Sınav"), `${subjectName(e.subjectId)}${e.title ? " · " + e.title : ""}`, fmtDate(e.date), "#/sinavlar");
+    }
+  }
+  for (const task of store.list("tasks")) {
+    if (hit(task.text)) push(t("search.kind.task", "Görev"), task.text, fmtDateShort(task.date), "#/bugun");
+  }
+  return out.slice(0, 20);
+}
+
+function renderSearchResults(q) {
+  const box = $("#search-results");
+  if (!box) return;
+  const results = searchAll(q);
+  if (!q.trim() || q.trim().length < 2) {
+    box.innerHTML = `<div class="empty" style="border:none">${t("search.hint", "Yazmaya başla…")}</div>`;
+    return;
+  }
+  if (!results.length) {
+    box.innerHTML = `<div class="empty" style="border:none">${t("search.none", "Sonuç yok")}</div>`;
+    return;
+  }
+  box.innerHTML = results.map((r) => `
+    <a class="search-hit" href="${r.href}">
+      <span class="chip chip-quiet">${esc(r.kind)}</span>
+      <span class="sh-main"><strong>${esc(r.title)}</strong><small>${esc(r.meta)}</small></span>
+    </a>`).join("");
+}
+
+function openSearch() {
+  const root = $("#modal-root");
+  root.innerHTML = `
+    <div class="modal-overlay">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t("search.title", "Ara"))}">
+        <div class="modal-head">
+          <h2>${t("search.title", "Ara")}</h2>
+          <button type="button" class="icon-btn plain" data-action="modal-close" aria-label="Kapat">✕</button>
+        </div>
+        <div class="modal-body">
+          <input id="search-input" class="search-input" type="search" placeholder="${t("search.placeholder", "Ders, not, ödev, sınav ara…")}" autocomplete="off" />
+          <div id="search-results" class="search-results"></div>
+        </div>
+      </div>
+    </div>`;
+  $(".modal-overlay", root).addEventListener("mousedown", (e) => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  setTimeout(() => { const i = $("#search-input"); if (i) i.focus(); }, 60);
+  renderSearchResults("");
+}
+
 /* ---------- modal ---------- */
 
 function openModal({ title, body, submitLabel = t("common.save", "Kaydet"), cancelLabel = t("common.cancel", "Vazgeç"), onSubmit }) {
@@ -1269,6 +1339,7 @@ document.addEventListener("click", async (e) => {
 
   switch (action) {
     case "modal-close": closeModal(); break;
+    case "search-open": openSearch(); break;
 
     case "theme-toggle": {
       const cur = store.getState().settings.theme || "light";
@@ -1489,8 +1560,16 @@ document.addEventListener("change", async (e) => {
   }
 });
 
+document.addEventListener("input", (e) => {
+  if (e.target.id === "search-input") renderSearchResults(e.target.value);
+});
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeModal();
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openSearch();
+  }
 });
 
 window.addEventListener("hashchange", () => {

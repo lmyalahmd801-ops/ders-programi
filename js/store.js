@@ -8,7 +8,7 @@ import { SUBJECTS, LESSONS, SEED_VERSION } from "./seed.js";
 
 const KEY = "dersProgrami.v1";
 
-export const COLLECTIONS = ["subjects", "lessons", "exams", "homework", "tasks", "topics", "notes", "files", "slots"];
+export const COLLECTIONS = ["subjects", "lessons", "exams", "homework", "tasks", "topics", "notes", "files", "slots", "pomos"];
 
 let state = null;
 const listeners = new Set();
@@ -46,6 +46,7 @@ function emptyState() {
     notes: [],
     files: [],
     slots: [],
+    pomos: [],
   };
 }
 
@@ -242,6 +243,32 @@ export function mergeRemote(collection, recordId, remoteData, remoteUpdatedAt) {
 export function markSynced(collection, id, at) {
   const rec = (getState()[collection] || []).find((r) => r.id === id);
   if (rec) rec.syncedAt = at;
+}
+
+/* Aynı şeyi iki kez temsil eden kayıtları (ör. aynı ders + tarih sınavı)
+   tekilleştirir: en yeni olan kalır, diğerleri silinmiş işaretlenir. */
+export function dedupe(collection, keyFn) {
+  getState();
+  const arr = state[collection] || [];
+  const keep = new Map();
+  for (const rec of arr) {
+    if (rec.deleted) continue;
+    const k = keyFn(rec);
+    const prev = keep.get(k);
+    if (!prev || (rec.updatedAt || 0) > (prev.updatedAt || 0)) keep.set(k, rec);
+  }
+  let changed = 0;
+  for (const rec of arr) {
+    if (rec.deleted) continue;
+    const winner = keep.get(keyFn(rec));
+    if (winner && winner.id !== rec.id) {
+      rec.deleted = true;
+      rec.updatedAt = nowMs();
+      changed += 1;
+    }
+  }
+  if (changed) persist();
+  return changed;
 }
 
 export function persistAfterSync() {

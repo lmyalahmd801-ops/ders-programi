@@ -192,6 +192,94 @@ function upcomingExams() {
     .sort((a, b) => (a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1);
 }
 
+/* ---------- pomodoro ---------- */
+
+const POMO_WORK = 25 * 60;
+const POMO_BREAK = 5 * 60;
+const pomo = { mode: "work", left: POMO_WORK, running: false };
+
+function beep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    gain.gain.value = 0.06;
+    osc.start();
+    osc.stop(ctx.currentTime + 0.4);
+  } catch { /* ses desteklenmiyorsa yoksay */ }
+}
+
+function pomoTick() {
+  if (!pomo.running) return;
+  pomo.left = Math.max(0, pomo.left - 1);
+  if (pomo.left === 0) {
+    if (pomo.mode === "work") {
+      store.upsert("pomos", { id: store.uid(), date: todayISO(), minutes: 25 });
+      pomo.mode = "break";
+      pomo.left = POMO_BREAK;
+      toast(t("pomo.breakTime", "Mola zamanı! 5 dakika."), "ok");
+    } else {
+      pomo.mode = "work";
+      pomo.left = POMO_WORK;
+      toast(t("pomo.workTime", "Mola bitti, derse dön."), "ok");
+    }
+    beep();
+    render();
+    return;
+  }
+  updatePomoUI();
+}
+setInterval(pomoTick, 1000);
+
+function pomoTimeLabel() {
+  const mm = Math.floor(pomo.left / 60);
+  const ss = pomo.left % 60;
+  return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+}
+
+function updatePomoUI() {
+  const timeEl = $("#pomo-time");
+  if (!timeEl) return;
+  timeEl.textContent = pomoTimeLabel();
+  const ring = $("#pomo-ring");
+  if (ring) {
+    const total = pomo.mode === "work" ? POMO_WORK : POMO_BREAK;
+    const C = 2 * Math.PI * 26;
+    ring.style.strokeDashoffset = String((C * pomo.left) / total);
+  }
+}
+
+function pomoCard() {
+  const today = todayISO();
+  const done = store.list("pomos").filter((p) => p.date === today).length;
+  const C = 2 * Math.PI * 26;
+  const total = pomo.mode === "work" ? POMO_WORK : POMO_BREAK;
+  return `
+    <div class="section-title"><h2>Pomodoro</h2><span class="hint">${done} ${t("pomo.today", "bugün")} · ${done * 25} dk</span></div>
+    <div class="card pomo-card">
+      <div class="pomo-ring-wrap">
+        <svg viewBox="0 0 64 64" width="86" height="86" aria-hidden="true">
+          <circle cx="32" cy="32" r="26" fill="none" stroke="var(--paper-deep)" stroke-width="5"/>
+          <circle id="pomo-ring" cx="32" cy="32" r="26" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"
+            stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${((C * pomo.left) / total).toFixed(1)}" transform="rotate(-90 32 32)"/>
+        </svg>
+        <div id="pomo-time" class="pomo-time">${pomoTimeLabel()}</div>
+      </div>
+      <div class="pomo-main">
+        <div class="pomo-mode">${pomo.mode === "work" ? t("pomo.focus", "Çalışma") : t("pomo.break", "Mola")}</div>
+        <div class="pomo-sub">${t("pomo.sub", "25 dk çalış · 5 dk mola")}</div>
+        <div class="pomo-actions">
+          <button class="btn btn-sm" data-action="pomo-toggle">${pomo.running ? t("pomo.pause", "Duraklat") : t("pomo.start", "Başlat")}</button>
+          <button class="btn btn-ghost btn-sm" data-action="pomo-reset">${t("pomo.reset", "Sıfırla")}</button>
+        </div>
+      </div>
+    </div>`;
+}
+
 /* ---------- görünümler ---------- */
 
 function viewBugun() {
@@ -303,6 +391,8 @@ function viewBugun() {
     <div class="card" style="padding:12px 14px;display:flex;flex-wrap:wrap;gap:6px">
       ${todaySlots.map((s) => `<span class="chip" style="background:${esc(subjectColor(s.subjectId))}1a;color:${esc(subjectColor(s.subjectId))};border-color:${esc(subjectColor(s.subjectId))}40">${String(s.hour).padStart(2, "0")}:00 · ${esc(subjectShort(s.subjectId))}</span>`).join("")}
     </div>` : ""}
+
+    ${pomoCard()}
 
     ${hw.length ? `
     <div class="section-title"><h2>${t("bugun.hw", "Yetişmesi gereken ödevler")}</h2><a class="hint" href="#/odevler">${t("common.all", "Tümü")} →</a></div>
@@ -968,6 +1058,7 @@ function render() {
     default: html = viewBugun();
   }
   v.innerHTML = html;
+  if (view === "bugun") updatePomoUI();
 
   const navKey = NAV_ALIAS[view] || view;
   $$("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === navKey));
@@ -1015,26 +1106,48 @@ function updateSyncBadge() {
 }
 
 async function runSync(silent = false) {
+  if (syncing) return;
   if (!sync.isSignedIn()) {
-    toast("Eşitlemek için Ayarlar'dan giriş yap", "err");
+    toast(t("sync.signInFirst", "Eşitlemek için Ayarlar'dan giriş yap"), "err");
     if (!silent) location.hash = "#/ayarlar";
     return;
   }
   if (!navigator.onLine) {
-    if (!silent) toast("İnternet yok · çevrimdışı çalışmaya devam edebilirsin", "err");
+    if (!silent) toast(t("sync.offline", "İnternet yok · çevrimdışı çalışmaya devam edebilirsin"), "err");
     return;
   }
+  syncing = true;
   try {
-    setSyncBadge("pending", "Eşitleniyor…");
+    setSyncBadge("pending", t("sync.syncing", "Eşitleniyor…"));
     const res = await sync.syncNow((msg) => setSyncBadge("pending", msg));
-    toast(`Eşitlendi · ${res.pushed} gönderildi, ${res.pulled} alındı`, "ok");
+    // Eski kayıtlardan gelen kopyaları temizle
+    const d1 = store.dedupe("exams", (r) => `${r.subjectId}|${r.date}`);
+    const d2 = store.dedupe("lessons", (r) => `${r.day}|${r.period}`);
+    if (d1 || d2) store.persistAfterSync();
+    toast(`${t("sync.done", "Eşitlendi")} · ${res.pushed} ${t("sync.sent", "gönderildi")}, ${res.pulled} ${t("sync.received", "alındı")}`, "ok");
     render();
   } catch (err) {
     console.error(err);
-    setSyncBadge("error", "Eşitleme hatası");
-    if (!silent) toast(err.message || "Eşitleme başarısız", "err");
+    setSyncBadge("error", t("sync.error", "Eşitleme hatası"));
+    if (!silent) toast(err.message || t("sync.failed", "Eşitleme başarısız"), "err");
+  } finally {
+    syncing = false;
   }
 }
+
+let syncing = false;
+
+/* 30 saniyede bir: bekleyen değişiklik varsa sessizce eşitle */
+setInterval(() => {
+  if (!sync.isSignedIn() || !navigator.onLine || syncing) return;
+  if ($("#modal-root") && $("#modal-root").children.length) return;
+  const ae = document.activeElement;
+  if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  const pending = store.COLLECTIONS.some((c) =>
+    store.list(c, { includeDeleted: true }).some((r) => (r.syncedAt || 0) < (r.updatedAt || 0))
+  );
+  if (pending) runSync(true);
+}, 30000);
 
 /* ---------- form işleyicileri ---------- */
 
@@ -1194,6 +1307,10 @@ document.addEventListener("click", async (e) => {
       break;
     }
     case "task-del": store.remove("tasks", id); break;
+
+    /* pomodoro */
+    case "pomo-toggle": pomo.running = !pomo.running; render(); break;
+    case "pomo-reset": pomo.running = false; pomo.mode = "work"; pomo.left = POMO_WORK; render(); break;
 
     /* ödevler */
     case "hw-add": homeworkForm(); break;
@@ -1448,6 +1565,10 @@ async function authFlow(mode, email, password) {
     }
   }
 })();
+
+// Eski kopya kayıtları temizle (ör. aynı sınavın iki kez eklenmesi)
+store.dedupe("exams", (r) => `${r.subjectId}|${r.date}`);
+store.dedupe("lessons", (r) => `${r.day}|${r.period}`);
 
 store.subscribe(() => render());
 render();

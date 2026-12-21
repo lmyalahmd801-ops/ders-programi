@@ -8,7 +8,7 @@ import { SUBJECTS, LESSONS, SEED_VERSION } from "./seed.js";
 
 const KEY = "dersProgrami.v1";
 
-export const COLLECTIONS = ["subjects", "lessons", "exams", "homework", "tasks", "topics", "notes", "files"];
+export const COLLECTIONS = ["subjects", "lessons", "exams", "homework", "tasks", "topics", "notes", "files", "slots"];
 
 let state = null;
 const listeners = new Set();
@@ -32,6 +32,7 @@ function emptyState() {
       lastSyncAt: 0,
       lastSyncStatus: "offline",
       theme: "light",
+      lang: "tr",
       studentName: "",
       className: "9/A",
       schoolName: "Selma Yiğitalp Anadolu Lisesi",
@@ -44,6 +45,7 @@ function emptyState() {
     topics: [],
     notes: [],
     files: [],
+    slots: [],
   };
 }
 
@@ -225,6 +227,7 @@ export function remove(collection, id) {
 export function mergeRemote(collection, recordId, remoteData, remoteUpdatedAt) {
   getState();
   const arr = state[collection];
+  if (!Array.isArray(arr)) return; // bilinmeyen koleksiyon (eski test kayıtları vb.) yoksay
   const idx = arr.findIndex((r) => r.id === recordId);
   const incoming = { ...remoteData, id: recordId, updatedAt: remoteUpdatedAt, syncedAt: nowMs() };
   if (idx === -1) {

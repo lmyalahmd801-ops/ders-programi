@@ -10,6 +10,7 @@ import { KSDT } from "./ksdt.js";
 import { LIBRARY } from "./books.js";
 import { BOOK_PAGES } from "./book-pages.js";
 import { OFFICIAL_LINKS, OFFICIAL_LINKS_GENERAL, OYSS_DATES, EXAM_SYSTEM, EXTRA_CURRICULUM } from "./content.js";
+import { makeT } from "./i18n.js";
 
 /* ---------- yardımcılar ---------- */
 
@@ -41,11 +42,32 @@ function fmtDateShort(iso) {
   return `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
 }
 function weekdayIndex(d = new Date()) { return (d.getDay() + 6) % 7; } // 0 = Pazartesi
+
+/* ---------- dil ---------- */
+let lang = "tr";
+let t = (k, f) => f || k;
+const NAV_TR = { bugun: "Bugün", sinavlar: "Sınavlar", odevler: "Ödevler", takvim: "Takvim", program: "Ders Programı", dersler: "Dersler", ayarlar: "Ayarlar" };
+function dayName(i) { return t("day." + i, DAY_NAMES[i]); }
+function monthName(i) { return t("month." + i, MONTHS_LONG[i]); }
+function applyNavLang() {
+  $$("[data-nav]").forEach((a) => {
+    const key = a.dataset.nav;
+    if (!(key in NAV_TR)) return;
+    const label = t("nav." + key, NAV_TR[key]);
+    const span = a.querySelector("span");
+    if (span) span.textContent = label;
+    else {
+      const node = [...a.childNodes].filter((n) => n.nodeType === 3).pop();
+      if (node) node.textContent = "\n          " + label + "\n        ";
+    }
+  });
+}
+
 function countLabel(n) {
-  if (n < 0) return "Geçti";
-  if (n === 0) return "Bugün!";
-  if (n === 1) return "Yarın";
-  return `${n} gün`;
+  if (n < 0) return t("count.past", "Geçti");
+  if (n === 0) return t("count.today", "Bugün!");
+  if (n === 1) return t("count.tomorrow", "Yarın");
+  return lang === "en" ? `${n} days` : `${n} gün`;
 }
 function subjOf(id) { return store.list("subjects").find((s) => s.id === id) || null; }
 function subjectName(id) { const s = subjOf(id); return s ? s.name : "Ders"; }
@@ -115,7 +137,7 @@ applyTheme();
 
 /* ---------- modal ---------- */
 
-function openModal({ title, body, submitLabel = "Kaydet", cancelLabel = "Vazgeç", onSubmit }) {
+function openModal({ title, body, submitLabel = t("common.save", "Kaydet"), cancelLabel = t("common.cancel", "Vazgeç"), onSubmit }) {
   const root = $("#modal-root");
   root.innerHTML = `
     <div class="modal-overlay">
@@ -170,6 +192,7 @@ function viewBugun() {
   const lessons = wi < 5 ? lessonsForDay(wi + 1) : [];
   const tasks = store.list("tasks").filter((t) => t.date === today).sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
   const hw = store.list("homework").filter((h) => !h.done && h.due <= today).sort((a, b) => a.due < b.due ? -1 : 1);
+  const todaySlots = store.list("slots").filter((s) => s.date === today).sort((a, b) => a.hour - b.hour);
   const now = new Date();
 
   let hero = "";
@@ -177,14 +200,14 @@ function viewBugun() {
     const n = daysUntil(next.date);
     hero = `
       <section class="hero">
-        <div class="hero-kicker">En yakın sınav · ${esc(fmtDate(next.date))}</div>
+        <div class="hero-kicker">${t("bugun.nextExam", "En yakın sınav")} · ${esc(fmtDate(next.date))}</div>
         <h2>${esc(subjectName(next.subjectId))}${next.title ? " · " + esc(next.title) : ""}</h2>
         <div class="hero-count">
           ${n === 0
-            ? `<div class="num">Bugün<small>başarılar!</small></div>`
+            ? `<div class="num">${t("count.today", "Bugün")}<small>${t("bugun.goodLuck", "başarılar!")}</small></div>`
             : n === 1
-              ? `<div class="num">Yarın<small>hazır mısın?</small></div>`
-              : `<div class="num">${n}<small>gün kaldı</small></div>`}
+              ? `<div class="num">${t("count.tomorrow", "Yarın")}<small>${t("bugun.ready", "hazır mısın?")}</small></div>`
+              : `<div class="num">${n}<small>${t("bugun.daysLeft", "gün kaldı")}</small></div>`}
         </div>
         <div class="hero-meta">
           ${next.time ? `<span class="chip">${esc(next.time)}</span>` : ""}
@@ -195,9 +218,9 @@ function viewBugun() {
   } else {
     hero = `
       <section class="hero">
-        <div class="hero-kicker">Sınav takvimi</div>
-        <h2>Yaklaşan sınav yok</h2>
-        <p class="hero-empty">Öğretmenin sınav tarihini duyurduğunda "Sınavlar" bölümünden ekle; geri sayım burada görünsün.</p>
+        <div class="hero-kicker">${t("page.sinavlar", "Sınavlar")}</div>
+        <h2>${t("bugun.noExam", "Yaklaşan sınav yok")}</h2>
+        <p class="hero-empty">${t("bugun.noExamHint", "Öğretmenin sınav tarihini duyurduğunda \"Sınavlar\" bölümünden ekle; geri sayım burada görünsün.")}</p>
       </section>`;
   }
 
@@ -244,30 +267,36 @@ function viewBugun() {
   return `
     <div class="page-head">
       <div>
-        <h1>Bugün</h1>
-        <div class="sub">${DAY_NAMES[wi]}, ${now.getDate()} ${MONTHS_LONG[now.getMonth()]} ${now.getFullYear()}</div>
+        <h1>${t("page.bugun", "Bugün")}</h1>
+        <div class="sub">${dayName(wi)}, ${now.getDate()} ${monthName(now.getMonth())} ${now.getFullYear()}</div>
       </div>
     </div>
     ${hero}
 
-    <div class="section-title"><h2>Bugünün dersleri</h2><span class="hint">${lessons.length ? `${lessons[0].start || ""}–${lessons[lessons.length - 1].end || ""}` : ""}</span></div>
+    <div class="section-title"><h2>${t("bugun.lessons", "Bugünün dersleri")}</h2><span class="hint">${lessons.length ? `${lessons[0].start || ""}–${lessons[lessons.length - 1].end || ""}` : ""}</span></div>
     <div class="card">${lessonList}</div>
 
-    <div class="section-title"><h2>Çalışma listesi</h2><span class="hint">${tasks.filter((t) => t.done).length}/${tasks.length} tamam</span></div>
+    <div class="section-title"><h2>${t("bugun.tasks", "Çalışma listesi")}</h2><span class="hint">${tasks.filter((x) => x.done).length}/${tasks.length} ${t("bugun.doneCount", "tamam")}</span></div>
     <div class="card">
       ${taskList}
       <form data-form="task-add" class="quick-form">
-        <input type="text" name="text" placeholder="Ne çalışacaksın?" required />
+        <input type="text" name="text" placeholder="${t("bugun.addTask", "Ne çalışacaksın?")}" required />
         <select name="subjectId">
-          <option value="">Ders (isteğe bağlı)</option>
+          <option value="">${t("bugun.subjectOptional", "Ders (isteğe bağlı)")}</option>
           ${subjectOptions("")}
         </select>
-        <button class="btn btn-sm" type="submit">Ekle</button>
+        <button class="btn btn-sm" type="submit">${t("common.add", "Ekle")}</button>
       </form>
     </div>
 
+    ${todaySlots.length ? `
+    <div class="section-title"><h2>${t("bugun.plan", "Bugünün çalışma planı")}</h2><a class="hint" href="#/takvim">${t("nav.takvim", "Takvim")} →</a></div>
+    <div class="card" style="padding:12px 14px;display:flex;flex-wrap:wrap;gap:6px">
+      ${todaySlots.map((s) => `<span class="chip" style="background:${esc(subjectColor(s.subjectId))}1a;color:${esc(subjectColor(s.subjectId))};border-color:${esc(subjectColor(s.subjectId))}40">${String(s.hour).padStart(2, "0")}:00 · ${esc(subjectShort(s.subjectId))}</span>`).join("")}
+    </div>` : ""}
+
     ${hw.length ? `
-    <div class="section-title"><h2>Yetişmesi gereken ödevler</h2><a class="hint" href="#/odevler">Tümü →</a></div>
+    <div class="section-title"><h2>${t("bugun.hw", "Yetişmesi gereken ödevler")}</h2><a class="hint" href="#/odevler">${t("common.all", "Tümü")} →</a></div>
     <div class="card">${hwList}</div>` : ""}
   `;
 }
@@ -314,12 +343,12 @@ function viewSinavlar() {
 
   return `
     <div class="page-head">
-      <div><h1>Sınavlar</h1><div class="sub">Geri sayım, tarih ve konu takibi</div></div>
-      <div class="page-actions"><button class="btn" data-action="exam-add">+ Sınav ekle</button></div>
+      <div><h1>${t("page.sinavlar", "Sınavlar")}</h1><div class="sub">${t("sinav.sub", "Geri sayım, tarih ve konu takibi")}</div></div>
+      <div class="page-actions"><button class="btn" data-action="exam-add">+ ${t("sinav.addExam", "Sınav ekle")}</button></div>
     </div>
-    ${upcoming.length ? `<div class="exam-list">${upcoming.map((e) => examItem(e)).join("")}</div>` : `<div class="empty"><strong>Yaklaşan sınav yok</strong>Sınav tarihleri açıklandıkça ekle.</div>`}
+    ${upcoming.length ? `<div class="exam-list">${upcoming.map((e) => examItem(e)).join("")}</div>` : `<div class="empty"><strong>${t("sinav.empty", "Yaklaşan sınav yok")}</strong>${t("sinav.emptyHint", "Sınav tarihleri açıklandıkça ekle.")}</div>`}
     ${past.length ? `
-      <div class="section-title"><h2>Geçmiş sınavlar</h2><span class="hint">${past.length}</span></div>
+      <div class="section-title"><h2>${t("sinav.past", "Geçmiş sınavlar")}</h2><span class="hint">${past.length}</span></div>
       <div class="exam-list">${past.slice(0, 20).map((e) => examItem(e, true)).join("")}</div>` : ""}
   `;
 }
@@ -364,27 +393,109 @@ function viewOdevler() {
   const groups = HOMEWORK_GROUPS.map((g) => {
     const items = filtered.filter((h) => g.test(daysUntil(h.due))).sort((a, b) => a.due < b.due ? -1 : 1);
     if (!items.length) return "";
-    return `<div class="section-title"><h2>${g.label}</h2><span class="hint">${items.length}</span></div><div class="card">${items.map(item).join("")}</div>`;
+    const gkey = { overdue: "overdue", today: "today", tomorrow: "tomorrow", week: "thisWeek", later: "later" }[g.key] || g.key;
+    return `<div class="section-title"><h2>${t("odev." + gkey, g.label)}</h2><span class="hint">${items.length}</span></div><div class="card">${items.map(item).join("")}</div>`;
   }).join("");
 
   const subjectsWithHw = [...new Set(all.map((h) => h.subjectId))];
 
   return `
     <div class="page-head">
-      <div><h1>Ödevler</h1><div class="sub">${open.length} açık ödev</div></div>
-      <div class="page-actions"><button class="btn" data-action="hw-add">+ Ödev ekle</button></div>
+      <div><h1>${t("page.odevler", "Ödevler")}</h1><div class="sub">${open.length} ${t("odev.open", "açık ödev")}</div></div>
+      <div class="page-actions"><button class="btn" data-action="hw-add">+ ${t("odev.addHw", "Ödev ekle")}</button></div>
     </div>
     ${subjectsWithHw.length ? `<div class="day-select">
-      <button class="chip ${!hwFilter ? "chip-accent" : ""}" data-action="hw-filter" data-id="">Tümü</button>
+      <button class="chip ${!hwFilter ? "chip-accent" : ""}" data-action="hw-filter" data-id="">${t("common.all", "Tümü")}</button>
       ${subjectsWithHw.map((id) => `<button class="chip ${hwFilter === id ? "chip-accent" : ""}" data-action="hw-filter" data-id="${esc(id)}" style="${hwFilter === id ? "" : `color:${esc(subjectColor(id))}`}">${esc(subjectShort(id))}</button>`).join("")}
     </div>` : ""}
-    ${groups || `<div class="empty"><strong>Açık ödev yok</strong>Yeni ödev eklemek için yukarıdaki düğmeyi kullan.</div>`}
-    ${done.length ? `<div class="section-title"><h2>Tamamlanan</h2><span class="hint">${done.length}</span></div><div class="card">${done.slice(0, 15).map(item).join("")}</div>` : ""}
+    ${groups || `<div class="empty"><strong>${t("odev.empty", "Açık ödev yok")}</strong>${t("odev.emptyHint", "Yeni ödev eklemek için yukarıdaki düğmeyi kullan.")}</div>`}
+    ${done.length ? `<div class="section-title"><h2>${t("odev.done", "Tamamlanan")}</h2><span class="hint">${done.length}</span></div><div class="card">${done.slice(0, 15).map(item).join("")}</div>` : ""}
   `;
 }
 
-function viewProgram() {
-  const wi = weekdayIndex();
+/* ---------- takvim ---------- */
+
+let calMonth = todayISO().slice(0, 7);
+let calSelected = todayISO();
+
+function viewTakvim() {
+  const [y, m] = calMonth.split("-").map(Number);
+  const first = new Date(y, m - 1, 1);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const lead = weekdayIndex(first);
+  const slots = store.list("slots");
+  const byDate = new Map();
+  for (const s of slots) {
+    if (!byDate.has(s.date)) byDate.set(s.date, []);
+    byDate.get(s.date).push(s);
+  }
+
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(`<span class="cal-day other" aria-hidden="true"></span>`);
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${calMonth}-${String(d).padStart(2, "0")}`;
+    const daySlots = byDate.get(iso) || [];
+    const dots = [...new Set(daySlots.map((s) => s.subjectId))].slice(0, 4)
+      .map((id) => `<i style="background:${esc(subjectColor(id))}"></i>`).join("");
+    cells.push(`<button class="cal-day ${iso === todayISO() ? "today" : ""} ${iso === calSelected ? "selected" : ""}" data-action="cal-select" data-id="${iso}" aria-label="${esc(fmtDate(iso))}">
+      <span>${d}</span><span class="cal-dots">${dots}</span>
+    </button>`);
+  }
+
+  const selSlots = (byDate.get(calSelected) || []).slice().sort((a, b) => a.hour - b.hour);
+  const byHour = new Map(selSlots.map((s) => [s.hour, s]));
+  const totals = new Map();
+  for (const s of selSlots) totals.set(s.subjectId, (totals.get(s.subjectId) || 0) + 1);
+  const summary = [...totals.entries()]
+    .map(([id, n]) => `<span class="chip" style="background:${esc(subjectColor(id))}1a;color:${esc(subjectColor(id))};border-color:${esc(subjectColor(id))}40">${esc(subjectShort(id))} · ${n} sa</span>`)
+    .join("");
+
+  const subjects = store.list("subjects").slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  const hours = Array.from({ length: 24 }, (_, h) => {
+    const slot = byHour.get(h);
+    const color = slot ? subjectColor(slot.subjectId) : "transparent";
+    return `<div class="hour-row ${slot ? "filled" : ""}">
+      <span class="hour-label">${String(h).padStart(2, "0")}:00</span>
+      <select data-form="slot-set" data-date="${calSelected}" data-hour="${h}" style="border-left:4px solid ${esc(color)}" aria-label="${String(h).padStart(2, "0")}:00 dersi">
+        <option value="">–</option>
+        ${subjects.map((s) => `<option value="${esc(s.id)}" ${slot && slot.subjectId === s.id ? "selected" : ""}>${esc(s.short)} · ${esc(s.name)}</option>`).join("")}
+      </select>
+    </div>`;
+  }).join("");
+
+  const selDate = parseDate(calSelected);
+  return `
+    <div class="page-head">
+      <div><h1>${t("page.takvim", "Takvim")}</h1><div class="sub">${t("takvim.sub", "Gün seç, saat saat hangi dersi çalıştığını planla")}</div></div>
+    </div>
+    <div class="card cal-card">
+      <div class="cal-head">
+        <button class="icon-btn plain" data-action="cal-prev" aria-label="Önceki ay">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <strong>${monthName(m - 1)} ${y}</strong>
+        <button class="icon-btn plain" data-action="cal-next" aria-label="Sonraki ay">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="cal-grid">
+        ${DAY_NAMES.slice(0, 7).map((d) => `<span class="cal-dow">${d.slice(0, 3)}</span>`).join("")}
+        ${cells.join("")}
+      </div>
+    </div>
+
+    <div class="section-title">
+      <h2>${dayName(weekdayIndex(selDate))}, ${selDate.getDate()} ${monthName(selDate.getMonth())}</h2>
+      <span class="hint">${selSlots.length ? selSlots.length + " " + t("takvim.planned", "saat planlı") : t("takvim.none", "plan yok")}</span>
+    </div>
+    ${summary ? `<div class="day-select" style="margin-bottom:10px">${summary}</div>` : ""}
+    <div class="card" style="padding:12px 16px">
+      <div class="hours-grid">${hours}</div>
+    </div>
+  `;
+}
+
+function viewProgram() {  const wi = weekdayIndex();
   const lessons = store.list("lessons");
   const byCell = new Map();
   for (const l of lessons) byCell.set(`${l.day}:${l.period}`, l);
@@ -407,15 +518,15 @@ function viewProgram() {
 
   return `
     <div class="page-head">
-      <div><h1>Ders Programı</h1><div class="sub">9/A · Selma Yiğitalp Anadolu Lisesi · haftalık</div></div>
+      <div><h1>${t("page.program", "Ders Programı")}</h1><div class="sub">9/A · Selma Yiğitalp Anadolu Lisesi · ${t("program.sub", "haftalık")}</div></div>
     </div>
     <div class="timetable-wrap">
       <table class="timetable">
-        <thead><tr><th>Saat</th>${DAY_NAMES.slice(0, 5).map((d, i) => `<th>${d}${i === wi ? " · bugün" : ""}</th>`).join("")}</tr></thead>
+        <thead><tr><th>${t("program.time", "Saat")}</th>${DAY_NAMES.slice(0, 5).map((d, i) => `<th>${dayName(i)}${i === wi ? " · " + t("common.today", "bugün") : ""}</th>`).join("")}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
-    <p class="small muted" style="margin-top:10px">Bir hücreye dokunarak dersi değiştirebilirsin.</p>
+    <p class="small muted" style="margin-top:10px">${t("program.tapHint", "Bir hücreye dokunarak dersi değiştirebilirsin.")}</p>
   `;
 }
 
@@ -448,7 +559,7 @@ function viewDersler() {
 
   return `
     <div class="page-head">
-      <div><h1>Dersler</h1><div class="sub">Konular, notlar, PDF'ler ve senaryolar</div></div>
+      <div><h1>${t("page.dersler", "Dersler")}</h1><div class="sub">${t("dersler.sub", "Konular, notlar, PDF'ler ve senaryolar")}</div></div>
     </div>
     <div class="subject-grid">${tiles}</div>
   `;
@@ -474,18 +585,18 @@ function tabKonular(subject) {
     const ur = bookUnitRange(subject.id, u.unit);
     return `
     <div class="topic-unit">
-      <h3>${esc(u.unit || "Genel")} ${ur ? `<span class="chip chip-quiet">kitapta s. ${ur.start}${ur.end > ur.start ? "–" + ur.end : ""}</span>` : ""}</h3>
+      <h3>${esc(u.unit || "Genel")} ${ur ? `<span class="chip chip-quiet">${t("ders.bookInUnit", "kitapta s.")} ${ur.start}${ur.end > ur.start ? "–" + ur.end : ""}</span>` : ""}</h3>
       <div class="topic-list">
-        ${u.topics.map((t) => {
-          const key = keyOf(u.unit, t);
+        ${u.topics.map((tp) => {
+          const key = keyOf(u.unit, tp);
           const lvl = levelOf(key);
-          const bp = bookPagesFor(subject.id, t);
+          const bp = bookPagesFor(subject.id, tp);
           return `<div class="topic-row">
-            <span class="t-name ${lvl === 2 ? "dim" : ""}">${esc(t.topic || t.outcome)} ${t.code ? `<span class="small muted">· ${esc(t.code)}</span>` : ""}</span>
-            ${bp ? `<a class="chip chip-quiet" style="text-decoration:none" href="${encodeURI(bp.path)}#page=${bp.start}" target="_blank" rel="noopener" title="Kitapta aç">Kitap s. ${bp.start}${bp.end > bp.start ? "–" + bp.end : ""}</a>` : ""}
+            <span class="t-name ${lvl === 2 ? "dim" : ""}">${esc(tp.topic || tp.outcome)} ${tp.code ? `<span class="small muted">· ${esc(tp.code)}</span>` : ""}</span>
+            ${bp ? `<a class="chip chip-quiet" style="text-decoration:none" href="${encodeURI(bp.path)}#page=${bp.start}" target="_blank" rel="noopener" title="Kitapta aç">${t("ders.bookPage", "Kitap s.")} ${bp.start}${bp.end > bp.start ? "–" + bp.end : ""}</a>` : ""}
             <button class="level-pill" data-level="${lvl}" data-action="topic-cycle"
               data-id="${esc(key)}" data-subject="${esc(subject.id)}" data-unit="${esc(u.unit || "")}"
-              data-name="${esc(t.topic || t.outcome)}" title="Durumu değiştir">${["Çalışılmadı", "Tekrar", "Biliyorum"][lvl]}</button>
+              data-name="${esc(tp.topic || tp.outcome)}" title="Durumu değiştir">${[t("ders.notStudied", "Çalışılmadı"), t("ders.review", "Tekrar"), t("ders.known", "Biliyorum")][lvl]}</button>
           </div>`;
         }).join("")}
       </div>
@@ -496,8 +607,8 @@ function tabKonular(subject) {
   return `
     <div class="card" style="padding:16px 18px;margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px">
-        <strong style="font-family:var(--font-display);font-size:15px">2. Yazılı hazırlığı</strong>
-        <span class="small muted">${done}/${total} konu tamam${data && data.note ? " · " + esc(data.note) : ""}</span>
+        <strong style="font-family:var(--font-display);font-size:15px">${t("ders.prep", "2. Yazılı hazırlığı")}</strong>
+        <span class="small muted">${done}/${total} ${t("ders.topicsDone", "konu tamam")}${data && data.note ? " · " + esc(data.note) : ""}</span>
       </div>
       <div class="progress"><span style="width:${total ? Math.round((done / total) * 100) : 0}%;background:${esc(subject.color)}"></span></div>
       ${bookData ? `<div class="small muted" style="margin-top:8px">📚 ${esc(bookData.book.name)} · <a href="${encodeURI(bookData.book.path)}" target="_blank" rel="noopener">PDF'i aç</a> · her konunun yanında kitabındaki sayfa aralığı yazar.</div>` : ""}
@@ -506,21 +617,21 @@ function tabKonular(subject) {
     ${!data && EXTRA_CURRICULUM[subject.id] ? `<p class="small muted" style="margin-top:10px">Bu ders için ÖDSGM tablosu yok; kapsam müfredat temalarından çıkarıldı, kesin değildir.</p>` : ""}
     ${custom.length ? `
       <div class="topic-unit">
-        <h3>Kendi eklediklerim</h3>
+        <h3>${t("ders.myTopics", "Kendi eklediklerim")}</h3>
         <div class="topic-list">
-          ${custom.map((t) => `<div class="topic-row">
-            <span class="t-name ${t.level === 2 ? "dim" : ""}">${esc(t.name)}</span>
-            <button class="level-pill" data-level="${t.level || 0}" data-action="topic-cycle"
-              data-id="${esc(t.id)}" data-subject="${esc(subject.id)}" data-unit="${esc(t.unit || "Kendi eklediklerim")}"
-              data-name="${esc(t.name)}">${["Çalışılmadı", "Tekrar", "Biliyorum"][t.level || 0]}</button>
-            <button class="icon-btn plain danger" data-action="topic-del" data-id="${esc(t.id)}" aria-label="Sil" title="Sil">
+          ${custom.map((x) => `<div class="topic-row">
+            <span class="t-name ${x.level === 2 ? "dim" : ""}">${esc(x.name)}</span>
+            <button class="level-pill" data-level="${x.level || 0}" data-action="topic-cycle"
+              data-id="${esc(x.id)}" data-subject="${esc(subject.id)}" data-unit="${esc(x.unit || "Kendi eklediklerim")}"
+              data-name="${esc(x.name)}">${[t("ders.notStudied", "Çalışılmadı"), t("ders.review", "Tekrar"), t("ders.known", "Biliyorum")][x.level || 0]}</button>
+            <button class="icon-btn plain danger" data-action="topic-del" data-id="${esc(x.id)}" aria-label="Sil" title="Sil">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
             </button>
           </div>`).join("")}
         </div>
       </div>` : ""}
     <div style="margin-top:14px">
-      <button class="btn btn-ghost btn-sm" data-action="topic-add" data-subject="${esc(subject.id)}">+ Kendi konunu ekle</button>
+      <button class="btn btn-ghost btn-sm" data-action="topic-add" data-subject="${esc(subject.id)}">+ ${t("ders.addOwnTopic", "Kendi konunu ekle")}</button>
     </div>
   `;
 }
@@ -533,14 +644,14 @@ function tabSenaryolar(subject) {
 
   const systemCard = `
     <details class="card" style="padding:12px 16px;margin-bottom:14px">
-      <summary style="cursor:pointer;font-weight:600;font-size:13.5px;color:var(--accent)">Sınav nasıl hazırlanıyor?</summary>
+      <summary style="cursor:pointer;font-weight:600;font-size:13.5px;color:var(--accent)">${t("ders.howPrepared", "Sınav nasıl hazırlanıyor?")}</summary>
       <ul style="margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--ink-soft)">
         ${EXAM_SYSTEM.map((t) => `<li style="margin-bottom:6px">${esc(t)}</li>`).join("")}
       </ul>
     </details>`;
 
   const linksBlock = `
-    <div class="section-title"><h2>Resmî kaynaklar</h2></div>
+    <div class="section-title"><h2>${t("ders.officialSources", "Resmî kaynaklar")}</h2></div>
     <div class="official-links">
       ${links.map((l) => `<a class="official-link" href="${esc(l.url)}" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>
@@ -551,8 +662,8 @@ function tabSenaryolar(subject) {
   if (!data || !data.scenarios.length) {
     return `
       ${systemCard}
-      <div class="empty"><strong>Senaryo tablosu yok</strong>
-        ${data && data.note ? esc(data.note) : "Bu ders için ÖDSGM senaryo tablosu yayımlanmamış (seçmeli dersler için tablo yayımlanmıyor)."}
+      <div class="empty"><strong>${t("ders.noScenario", "Senaryo tablosu yok")}</strong>
+        ${data && data.note ? esc(data.note) : t("ders.noScenarioHint", "Bu ders için ÖDSGM senaryo tablosu yayımlanmamış (seçmeli dersler için tablo yayımlanmıyor).")}
       </div>
       <p class="small muted" style="margin:12px 0">Senaryoların resmî tablosu ve örnek kâğıtlar için aşağıdaki bağlantılara bakabilirsin.</p>
       ${linksBlock}`;
@@ -570,14 +681,14 @@ function tabSenaryolar(subject) {
 
   return `
     ${systemCard}
-    <p class="small muted" style="margin:0 0 10px">Senaryoyu okulunun zümresi seçer; bilmiyorsan öğretmenine sor. Aşağıda her senaryoda hangi konudan kaç soru çıktığını görebilirsin.</p>
+    <p class="small muted" style="margin:0 0 10px">${t("ders.selectScenario", "Senaryoyu okulunun zümresi seçer; bilmiyorsan öğretmenine sor. Aşağıda her senaryoda hangi konudan kaç soru çıktığını görebilirsin.")}</p>
     <div class="day-select">
       ${data.scenarios.map((s) => `<button class="chip ${s.no === sc.no ? "chip-accent" : ""}" data-action="scenario-select" data-subject="${esc(subject.id)}" data-no="${s.no}">Senaryo ${s.no} · ${s.total} soru</button>`).join("")}
     </div>
     <div class="card" style="padding:16px 18px;margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">
         <strong style="font-family:var(--font-display);font-size:17px">Senaryo ${sc.no}</strong>
-        <span class="chip chip-terra">${sc.total} soru · 100 puan</span>
+        <span class="chip chip-terra">${sc.total} ${t("common.questions", "soru")} · 100</span>
       </div>
       ${grouped.map((g) => `
         <div class="topic-unit">
@@ -585,7 +696,7 @@ function tabSenaryolar(subject) {
           <div class="topic-list">
             ${g.items.map((it) => `<div class="topic-row">
               <span class="t-name">${esc(it.outcome)} ${it.code ? `<span class="small muted">· ${esc(it.code)}</span>` : ""}</span>
-              <span class="puan">${it.count} soru</span>
+              <span class="puan">${it.count} ${t("common.questions", "soru")}</span>
             </div>`).join("")}
           </div>
         </div>`).join("")}
@@ -596,12 +707,12 @@ function tabSenaryolar(subject) {
 function tabNotlar(subject) {
   const notes = store.list("notes").filter((n) => n.subjectId === subject.id).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   if (!notes.length) {
-    return `<div class="empty"><strong>Henüz not yok</strong>Ders sırasında tuttuğun notları buraya ekle; telefon ve bilgisayar arasında eşitlenir.</div>
-      <div style="margin-top:12px"><button class="btn" data-action="note-add" data-subject="${esc(subject.id)}">+ Not ekle</button></div>`;
+    return `<div class="empty"><strong>${t("notlar.empty", "Henüz not yok")}</strong>${t("notlar.emptyHint", "Ders sırasında tuttuğun notları buraya ekle; telefon ve bilgisayar arasında eşitlenir.")}</div>
+      <div style="margin-top:12px"><button class="btn" data-action="note-add" data-subject="${esc(subject.id)}">+ ${t("notlar.add", "Not ekle")}</button></div>`;
   }
   return `
     <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
-      <button class="btn btn-sm" data-action="note-add" data-subject="${esc(subject.id)}">+ Not ekle</button>
+      <button class="btn btn-sm" data-action="note-add" data-subject="${esc(subject.id)}">+ ${t("notlar.add", "Not ekle")}</button>
     </div>
     <div class="note-list">
       ${notes.map((n) => `
@@ -610,7 +721,7 @@ function tabNotlar(subject) {
           <div class="note-meta">${esc(fmtDate(isoDate(new Date(n.updatedAt || Date.now()))))}</div>
           <div class="note-body clamped">${esc(n.body || "")}</div>
           <div class="note-foot">
-            <button class="btn btn-ghost btn-sm" data-action="note-expand">Devamını oku</button>
+            <button class="btn btn-ghost btn-sm" data-action="note-expand">${t("notlar.readMore", "Devamını oku")}</button>
             <div class="note-actions">
               <button class="icon-btn plain" data-action="note-edit" data-id="${esc(n.id)}" title="Düzenle" aria-label="Düzenle">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -642,7 +753,7 @@ function tabDosyalar(subject) {
               <div class="f-name">${esc(f.name)}</div>
               <div class="f-meta">${fmtSize(f.size)} · ${kind === "book" ? "ders kitabı" : "örnek sorular"}</div>
             </div>
-            <div class="f-actions"><span class="chip chip-quiet">Aç ↗</span></div>
+            <div class="f-actions"><span class="chip chip-quiet">${t("common.open", "Aç")} ↗</span></div>
           </a>`).join("")}
       </div>`;
   };
@@ -650,12 +761,11 @@ function tabDosyalar(subject) {
   return `
     <label class="upload-zone">
       <input type="file" accept="application/pdf,.pdf" multiple data-upload data-subject="${esc(subject.id)}" />
-      <strong>PDF yükle</strong> · ders kitabı, senaryo, örnek soru…<br/>
-      dosyalar bu cihazda saklanır${ses ? " ve hesabına eşitlenir" : ""}
+      <strong>${t("ders.upload", "PDF yükle")}</strong> · ${ses ? t("ders.uploadHintSync", "ders kitabı, senaryo, örnek soru… cihazda saklanır ve hesabına eşitlenir") : t("ders.uploadHint", "ders kitabı, senaryo, örnek soru… cihazda saklanır")}
     </label>
-    ${libSection(lib.books, "book", "Kütüphane · ders kitabı")}
-    ${libSection(lib.questions, "questions", "Örnek sorular · OGM Materyal")}
-    ${files.length ? `<div class="section-title" style="margin-top:0"><h2 style="font-size:15px">Yüklediklerim</h2><span class="hint">${files.length}</span></div>
+    ${libSection(lib.books, "book", t("ders.library", "Kütüphane · ders kitabı"))}
+    ${libSection(lib.questions, "questions", t("ders.sampleQ", "Örnek sorular · OGM Materyal"))}
+    ${files.length ? `<div class="section-title" style="margin-top:0"><h2 style="font-size:15px">${t("ders.mine", "Yüklediklerim")}</h2><span class="hint">${files.length}</span></div>
     <div class="file-list">
       ${files.map((f) => `
         <div class="file-row">
@@ -675,7 +785,7 @@ function tabDosyalar(subject) {
             </button>
           </div>
         </div>`).join("")}
-    </div>` : (libSection(lib.books, "book", "") === "" && libSection(lib.questions, "questions", "") === "" ? `<div class="empty"><strong>PDF yok</strong>Resmî senaryoları ve ders kitaplarını buraya yükleyebilirsin.</div>` : "")}
+    </div>` : (libSection(lib.books, "book", "") === "" && libSection(lib.questions, "questions", "") === "" ? `<div class="empty"><strong>${t("ders.noPdf", "PDF yok")}</strong>${t("ders.noPdfHint", "Resmî senaryoları ve ders kitaplarını buraya yükleyebilirsin.")}</div>` : "")}
     ${lib.books.length || lib.questions.length ? `<p class="small muted" style="margin-top:10px">Kütüphane dosyaları proje klasöründen gelir; siteyi yayınladığın yerde klasör de yüklüyse her cihazdan açılır.</p>` : ""}
   `;
 }
@@ -712,7 +822,7 @@ function viewDers(id, tab = "konular") {
     </div>
     <div class="sub muted small">${esc(subject.teacher || "")}</div>
     <div class="seg">
-      ${DERS_TABS.map(([key, label]) => `<button class="${tab === key ? "active" : ""}" data-action="ders-tab" data-subject="${esc(id)}" data-tab="${key}">${label}${counts[key] ? `<span class="n">${counts[key]}</span>` : ""}</button>`).join("")}
+      ${DERS_TABS.map(([key, label]) => `<button class="${tab === key ? "active" : ""}" data-action="ders-tab" data-subject="${esc(id)}" data-tab="${key}">${t("ders.tab." + key, label)}${counts[key] ? `<span class="n">${counts[key]}</span>` : ""}</button>`).join("")}
     </div>
     <div>${body}</div>
   `;
@@ -723,84 +833,93 @@ function viewAyarlar() {
   const signed = sync.isSignedIn();
   const configured = sync.isConfigured();
   const theme = s.theme || "light";
+  const lang2 = s.lang || "tr";
   const last = s.lastSyncAt ? new Date(s.lastSyncAt).toLocaleString("tr-TR") : "henüz eşitlenmedi";
 
   return `
-    <div class="page-head"><div><h1>Ayarlar</h1><div class="sub">Profil, senkronizasyon ve yedekleme</div></div></div>
+    <div class="page-head"><div><h1>${t("page.ayarlar", "Ayarlar")}</h1><div class="sub">${t("set.sub", "Profil, senkronizasyon ve yedekleme")}</div></div></div>
     <div class="settings-grid">
 
       <section class="settings-card card">
-        <h2>Profil</h2>
-        <p class="desc">Uygulamada görünen bilgiler.</p>
+        <h2>${t("set.profile", "Profil")}</h2>
+        <p class="desc">${t("set.profileDesc", "Uygulamada görünen bilgiler.")}</p>
         <form data-form="profile-save">
-          <div class="field"><label>Ad Soyad</label><input type="text" name="studentName" value="${esc(s.studentName || "")}" placeholder="Adın"/></div>
+          <div class="field"><label>${t("set.name", "Ad Soyad")}</label><input type="text" name="studentName" value="${esc(s.studentName || "")}" placeholder="Adın"/></div>
           <div class="field-row">
-            <div class="field"><label>Sınıf</label><input type="text" name="className" value="${esc(s.className || "")}" placeholder="9/A"/></div>
-            <div class="field"><label>Okul</label><input type="text" name="schoolName" value="${esc(s.schoolName || "")}" placeholder="Okulun"/></div>
+            <div class="field"><label>${t("set.class", "Sınıf")}</label><input type="text" name="className" value="${esc(s.className || "")}" placeholder="9/A"/></div>
+            <div class="field"><label>${t("set.school", "Okul")}</label><input type="text" name="schoolName" value="${esc(s.schoolName || "")}" placeholder="Okulun"/></div>
           </div>
-          <button class="btn btn-sm" type="submit">Kaydet</button>
+          <button class="btn btn-sm" type="submit">${t("common.save", "Kaydet")}</button>
         </form>
       </section>
 
       <section class="settings-card card">
-        <h2>Senkronizasyon</h2>
-        <p class="desc">Telefon ve bilgisayar arasında eşitlemek için ücretsiz bir Supabase hesabı kullanılır. Kurulum: README dosyasındaki adımlar + <span class="mono">supabase/schema.sql</span>.</p>
+        <h2>${t("set.sync", "Senkronizasyon")}</h2>
+        <p class="desc">${t("set.syncDesc", "Telefon ve bilgisayar arasında eşitlemek için ücretsiz bir Supabase hesabı kullanılır. Kurulum: README dosyasındaki adımlar + supabase/schema.sql.")}</p>
 
-        <div class="auth-status ${signed ? "on" : ""}"><span class="dot"></span>${signed ? `Giriş yapıldı: ${esc(s.email || "")}` : "Giriş yapılmadı · veriler yalnızca bu cihazda"}</div>
+        <div class="auth-status ${signed ? "on" : ""}"><span class="dot"></span>${signed ? `${t("set.signedIn", "Giriş yapıldı")}: ${esc(s.email || "")}` : t("set.notSignedIn", "Giriş yapılmadı · veriler yalnızca bu cihazda")}</div>
 
         <form data-form="sync-config">
-          <div class="field"><label>Supabase proje adresi</label>
+          <div class="field"><label>${t("set.projectUrl", "Supabase proje adresi")}</label>
             <input type="url" name="supabaseUrl" value="${esc(s.supabaseUrl || "")}" placeholder="https://xxxx.supabase.co"/></div>
-          <div class="field"><label>Anon (public) anahtar</label>
+          <div class="field"><label>${t("set.anonKey", "Anon (public) anahtar")}</label>
             <input type="text" name="supabaseKey" value="${esc(s.supabaseKey || "")}" placeholder="eyJhbGci…"/></div>
-          <button class="btn btn-ghost btn-sm" type="submit">Sunucu bilgilerini kaydet</button>
+          <button class="btn btn-ghost btn-sm" type="submit">${t("set.saveServer", "Sunucu bilgilerini kaydet")}</button>
         </form>
 
         <hr class="divider"/>
 
         ${configured ? (signed ? `
           <div class="row-actions">
-            <button class="btn" data-action="sync-now">Şimdi eşitle</button>
-            <button class="btn btn-ghost" data-action="auth-out">Çıkış yap</button>
+            <button class="btn" data-action="sync-now">${t("set.syncNow", "Şimdi eşitle")}</button>
+            <button class="btn btn-ghost" data-action="auth-out">${t("set.signOut", "Çıkış yap")}</button>
           </div>
-          <p class="small muted" style="margin-top:10px">Son eşitleme: ${esc(last)}</p>
+          <p class="small muted" style="margin-top:10px">${t("set.lastSync", "Son eşitleme")}: ${esc(last)}</p>
         ` : `
           <form data-form="auth">
-            <div class="field"><label>E-posta</label><input type="email" name="email" required value="${esc(s.email || "")}" autocomplete="email"/></div>
-            <div class="field"><label>Şifre</label><input type="password" name="password" required minlength="6" autocomplete="current-password"/></div>
+            <div class="field"><label>${t("set.email", "E-posta")}</label><input type="email" name="email" required value="${esc(s.email || "")}" autocomplete="email"/></div>
+            <div class="field"><label>${t("set.password", "Şifre")}</label><input type="password" name="password" required minlength="6" autocomplete="current-password"/></div>
             <div class="row-actions">
-              <button class="btn" type="submit" name="mode" value="signin">Giriş yap</button>
-              <button class="btn btn-ghost" type="submit" name="mode" value="signup">Hesap oluştur</button>
+              <button class="btn" type="submit" name="mode" value="signin">${t("set.signIn", "Giriş yap")}</button>
+              <button class="btn btn-ghost" type="submit" name="mode" value="signup">${t("set.signUp", "Hesap oluştur")}</button>
             </div>
-            <p class="small muted" style="margin-top:10px">İlk kez kullanıyorsan önce "Hesap oluştur"; e-posta onayı istendiyse e-postandaki bağlantıya tıkladıktan sonra giriş yap.</p>
           </form>
-        `) : `<p class="small muted">Önce sunucu adresini ve anahtarı kaydet.</p>`}
+        `) : `<p class="small muted">${t("set.needServer", "Önce sunucu adresini ve anahtarı kaydet.")}</p>`}
       </section>
 
       <section class="settings-card card">
-        <h2>Yedekleme</h2>
-        <p class="desc">Tüm verilerin tek bir JSON dosyasında. Eşitleme olmadan da cihazlar arasında taşıyabilirsin.</p>
+        <h2>${t("set.backup", "Yedekleme")}</h2>
+        <p class="desc">${t("set.backupDesc", "Tüm verilerin tek bir JSON dosyasında. Eşitleme olmadan da cihazlar arasında taşıyabilirsin.")}</p>
         <div class="row-actions">
-          <button class="btn btn-ghost" data-action="backup-export">Yedeği indir</button>
+          <button class="btn btn-ghost" data-action="backup-export">${t("set.export", "Yedeği indir")}</button>
           <label class="btn btn-ghost" style="cursor:pointer">
-            Yedekten yükle
+            ${t("set.import", "Yedekten yükle")}
             <input type="file" accept="application/json,.json" data-backup-import style="display:none"/>
           </label>
         </div>
       </section>
 
       <section class="settings-card card">
-        <h2>Görünüm</h2>
-        <p class="desc">Tema tercihi bu cihazda saklanır.</p>
+        <h2>${t("set.appearance", "Görünüm")}</h2>
+        <p class="desc">${t("set.appearanceDesc", "Tema tercihi bu cihazda saklanır.")}</p>
         <div class="day-select" style="margin:0">
-          <button class="chip ${theme === "light" ? "chip-accent" : ""}" data-action="theme-set" data-id="light">Açık</button>
-          <button class="chip ${theme === "dark" ? "chip-accent" : ""}" data-action="theme-set" data-id="dark">Koyu</button>
-          <button class="chip ${theme === "auto" ? "chip-accent" : ""}" data-action="theme-set" data-id="auto">Sistem</button>
+          <button class="chip ${theme === "light" ? "chip-accent" : ""}" data-action="theme-set" data-id="light">${t("set.light", "Açık")}</button>
+          <button class="chip ${theme === "dark" ? "chip-accent" : ""}" data-action="theme-set" data-id="dark">${t("set.dark", "Koyu")}</button>
+          <button class="chip ${theme === "auto" ? "chip-accent" : ""}" data-action="theme-set" data-id="auto">${t("set.system", "Sistem")}</button>
         </div>
       </section>
 
       <section class="settings-card card">
-        <h2>Uygulama</h2>
+        <h2>${t("set.language", "Dil")}</h2>
+        <p class="desc">${t("set.languageDesc", "Arayüz dili. MEB içerikleri Türkçe kalır.")}</p>
+        <div class="day-select" style="margin:0">
+          <button class="chip ${lang2 === "tr" ? "chip-accent" : ""}" data-action="lang-set" data-id="tr">Türkçe</button>
+          <button class="chip ${lang2 === "en" ? "chip-accent" : ""}" data-action="lang-set" data-id="en">English</button>
+        </div>
+      </section>
+
+      <section class="settings-card card">
+        <h2>${t("set.app", "Uygulama")}</h2>
         <p class="desc">Telefona kurmak için tarayıcıda "Ana ekrana ekle" (Chrome: ⋮ menüsü → Ana ekrana ekle · iPhone Safari: Paylaş → Ana Ekrana Ekle) seçeneğini kullan. İnternet olmadan da açılır.</p>
         <div class="row-actions">
           <button class="btn btn-danger btn-sm" data-action="reset-all">Tüm verileri sıfırla</button>
@@ -823,12 +942,15 @@ function parseHash() {
 
 function render() {
   const { view, rest } = parseHash();
+  lang = store.getState().settings.lang || "tr";
+  t = makeT(lang);
   const v = $("#view");
   let html = "";
   switch (view) {
     case "bugun": html = viewBugun(); break;
     case "sinavlar": html = viewSinavlar(); break;
     case "odevler": html = viewOdevler(); break;
+    case "takvim": html = viewTakvim(); break;
     case "program": html = viewProgram(); break;
     case "dersler": html = viewDersler(); break;
     case "ders": html = viewDers(rest[0], rest[1] || "konular"); break;
@@ -839,11 +961,12 @@ function render() {
 
   const navKey = NAV_ALIAS[view] || view;
   $$("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === navKey));
+  applyNavLang();
 
   const chip = $("#today-chip");
   if (chip) {
     const now = new Date();
-    chip.textContent = `${DAY_NAMES[weekdayIndex(now)]}, ${now.getDate()} ${MONTHS_SHORT[now.getMonth()]}`;
+    chip.textContent = `${dayName(weekdayIndex(now))}, ${now.getDate()} ${MONTHS_SHORT[now.getMonth()]}`;
   }
   updateSyncBadge();
 }
@@ -858,15 +981,15 @@ function setSyncBadge(state, text) {
 }
 
 function updateSyncBadge() {
-  if (!sync.isSignedIn()) { setSyncBadge("offline", "Yerel kayıt"); return; }
+  if (!sync.isSignedIn()) { setSyncBadge("offline", t("sync.local", "Yerel kayıt")); return; }
   let pending = 0;
   for (const c of store.COLLECTIONS) {
     for (const r of store.list(c, { includeDeleted: true })) {
       if ((r.syncedAt || 0) < (r.updatedAt || 0)) pending += 1;
     }
   }
-  if (pending) setSyncBadge("pending", `${pending} değişiklik bekliyor`);
-  else setSyncBadge("synced", "Eşitlendi");
+  if (pending) setSyncBadge("pending", `${pending} ${t("sync.pending", "değişiklik bekliyor")}`);
+  else setSyncBadge("synced", t("sync.synced", "Eşitlendi"));
 }
 
 async function runSync(silent = false) {
@@ -895,19 +1018,19 @@ async function runSync(silent = false) {
 
 function examForm(exam = null) {
   openModal({
-    title: exam ? "Sınavı düzenle" : "Sınav ekle",
-    submitLabel: exam ? "Güncelle" : "Ekle",
+    title: exam ? t("modal.editExam", "Sınavı düzenle") : t("modal.newExam", "Sınav ekle"),
+    submitLabel: exam ? t("common.update", "Güncelle") : t("common.add", "Ekle"),
     body: `
-      <div class="field"><label>Ders</label><select name="subjectId" required>${subjectOptions(exam ? exam.subjectId : "")}</select></div>
+      <div class="field"><label>${t("modal.subject", "Ders")}</label><select name="subjectId" required>${subjectOptions(exam ? exam.subjectId : "")}</select></div>
       <div class="field-row">
-        <div class="field"><label>Sınav adı</label><input type="text" name="title" value="${esc(exam ? exam.title : "")}" placeholder="1. Yazılı"/></div>
-        <div class="field"><label>Tarih</label><input type="date" name="date" required value="${esc(exam ? exam.date : todayISO())}"/></div>
+        <div class="field"><label>${t("modal.examName", "Sınav adı")}</label><input type="text" name="title" value="${esc(exam ? exam.title : "")}" placeholder="1. Yazılı"/></div>
+        <div class="field"><label>${t("modal.date", "Tarih")}</label><input type="date" name="date" required value="${esc(exam ? exam.date : todayISO())}"/></div>
       </div>
       <div class="field-row">
-        <div class="field"><label>Saat</label><input type="time" name="time" value="${esc(exam ? exam.time : "")}"/></div>
-        <div class="field"><label>Sınıf / salon</label><input type="text" name="room" value="${esc(exam ? exam.room : "")}" placeholder="ör. 9/A"/></div>
+        <div class="field"><label>${t("modal.time", "Saat")}</label><input type="time" name="time" value="${esc(exam ? exam.time : "")}"/></div>
+        <div class="field"><label>${t("modal.room", "Sınıf / salon")}</label><input type="text" name="room" value="${esc(exam ? exam.room : "")}" placeholder="ör. 9/A"/></div>
       </div>
-      <div class="field"><label>Konular</label><textarea name="topics" placeholder="Sınavda sorumlu olduğun konular...">${esc(exam ? exam.topics : "")}</textarea></div>
+      <div class="field"><label>${t("modal.topics", "Konular")}</label><textarea name="topics" placeholder="Sınavda sorumlu olduğun konular...">${esc(exam ? exam.topics : "")}</textarea></div>
     `,
     onSubmit: (fd) => {
       const data = Object.fromEntries(fd.entries());
@@ -921,13 +1044,13 @@ function examForm(exam = null) {
 
 function homeworkForm(hw = null) {
   openModal({
-    title: hw ? "Ödevi düzenle" : "Ödev ekle",
-    submitLabel: hw ? "Güncelle" : "Ekle",
+    title: hw ? t("modal.editHw", "Ödevi düzenle") : t("modal.newHw", "Ödev ekle"),
+    submitLabel: hw ? t("common.update", "Güncelle") : t("common.add", "Ekle"),
     body: `
-      <div class="field"><label>Ders</label><select name="subjectId" required>${subjectOptions(hw ? hw.subjectId : "")}</select></div>
-      <div class="field"><label>Ödev</label><input type="text" name="title" required value="${esc(hw ? hw.title : "")}" placeholder="ör. sayfa 45–48 alıştırmalar"/></div>
-      <div class="field"><label>Teslim günü</label><input type="date" name="due" required value="${esc(hw ? hw.due : todayISO())}"/></div>
-      <div class="field"><label>Açıklama (isteğe bağlı)</label><textarea name="note" style="min-height:70px">${esc(hw ? hw.note : "")}</textarea></div>
+      <div class="field"><label>${t("modal.subject", "Ders")}</label><select name="subjectId" required>${subjectOptions(hw ? hw.subjectId : "")}</select></div>
+      <div class="field"><label>${t("modal.hwTitle", "Ödev")}</label><input type="text" name="title" required value="${esc(hw ? hw.title : "")}" placeholder="ör. sayfa 45–48 alıştırmalar"/></div>
+      <div class="field"><label>${t("modal.due", "Teslim günü")}</label><input type="date" name="due" required value="${esc(hw ? hw.due : todayISO())}"/></div>
+      <div class="field"><label>${t("modal.note", "Açıklama (isteğe bağlı)")}</label><textarea name="note" style="min-height:70px">${esc(hw ? hw.note : "")}</textarea></div>
     `,
     onSubmit: (fd) => {
       const data = Object.fromEntries(fd.entries());
@@ -941,11 +1064,11 @@ function homeworkForm(hw = null) {
 
 function noteForm(subjectId, note = null) {
   openModal({
-    title: note ? "Notu düzenle" : "Not ekle",
-    submitLabel: "Kaydet",
+    title: note ? t("modal.editNote", "Notu düzenle") : t("modal.newNote", "Not ekle"),
+    submitLabel: t("common.save", "Kaydet"),
     body: `
-      <div class="field"><label>Başlık</label><input type="text" name="title" value="${esc(note ? note.title : "")}" placeholder="ör. Üslü sayılar"></div>
-      <div class="field"><label>Not</label><textarea name="body" style="min-height:180px" placeholder="...">${esc(note ? note.body : "")}</textarea></div>
+      <div class="field"><label>${t("modal.title", "Başlık")}</label><input type="text" name="title" value="${esc(note ? note.title : "")}" placeholder="ör. Üslü sayılar"></div>
+      <div class="field"><label>${t("modal.noteBody", "Not")}</label><textarea name="body" style="min-height:180px" placeholder="...">${esc(note ? note.body : "")}</textarea></div>
     `,
     onSubmit: (fd) => {
       const data = Object.fromEntries(fd.entries());
@@ -958,10 +1081,10 @@ function noteForm(subjectId, note = null) {
 
 function topicForm(subjectId) {
   openModal({
-    title: "Konu ekle",
-    submitLabel: "Ekle",
+    title: t("modal.newTopic", "Konu ekle"),
+    submitLabel: t("common.add", "Ekle"),
     body: `
-      <div class="field"><label>Konu adı</label><input type="text" name="name" required placeholder="ör. Fonksiyonlarda grafik yorumlama"/></div>
+      <div class="field"><label>${t("modal.topicName", "Konu adı")}</label><input type="text" name="name" required placeholder="ör. Fonksiyonlarda grafik yorumlama"/></div>
     `,
     onSubmit: (fd) => {
       const name = String(fd.get("name") || "").trim();
@@ -1022,6 +1145,9 @@ document.addEventListener("click", async (e) => {
       store.saveSettings({ theme: el.dataset.id });
       applyTheme();
       break;
+    case "lang-set":
+      store.saveSettings({ lang: el.dataset.id });
+      break;
 
     case "ders-tab": location.hash = `#/ders/${el.dataset.subject}/${el.dataset.tab}`; break;
     case "scenario-select":
@@ -1043,6 +1169,23 @@ document.addEventListener("click", async (e) => {
     case "hw-del": if (confirm("Ödev silinsin mi?")) store.remove("homework", id); break;
     case "hw-toggle": { const h = store.find("homework", id); if (h) store.patch("homework", id, { done: !h.done }); break; }
     case "hw-filter": hwFilter = id; render(); break;
+
+    /* takvim */
+    case "cal-prev": {
+      const [y, m] = calMonth.split("-").map(Number);
+      const d = new Date(y, m - 2, 1);
+      calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      render();
+      break;
+    }
+    case "cal-next": {
+      const [y, m] = calMonth.split("-").map(Number);
+      const d = new Date(y, m, 1);
+      calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      render();
+      break;
+    }
+    case "cal-select": calSelected = id; render(); break;
 
     /* sınavlar */
     case "exam-add": examForm(); break;
@@ -1155,6 +1298,15 @@ document.addEventListener("submit", (e) => {
 
 document.addEventListener("change", async (e) => {
   const input = e.target;
+
+  if (input.matches('select[data-form="slot-set"]')) {
+    const { date, hour } = input.dataset;
+    const subjectId = input.value;
+    const slotId = `${date}-${hour}`;
+    if (subjectId) store.upsert("slots", { id: slotId, date, hour: Number(hour), subjectId });
+    else store.remove("slots", slotId);
+    return;
+  }
 
   if (input.matches("[data-upload]")) {
     const subjectId = input.dataset.upload;

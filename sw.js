@@ -12,6 +12,7 @@ const ASSETS = [
   "./js/ksdt.js",
   "./js/books.js",
   "./js/book-pages.js",
+  "./js/i18n.js",
   "./js/content.js",
   "./manifest.webmanifest",
   "./icons/favicon.svg",

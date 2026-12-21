@@ -47,6 +47,9 @@ const EN = {
   "bugun.subjectOptional": "Subject (optional)",
   // sınavlar
   "sinav.addExam": "Add exam",
+  "sinav.ics": "Export to calendar (.ics)",
+  "sinav.icsDone": "Calendar file downloaded · import it into your phone calendar",
+  "sinav.noExams": "No exams yet",
   "sinav.past": "Past exams",
   "sinav.empty": "No upcoming exams",
   "sinav.emptyHint": "Add exam dates as your teachers announce them.",

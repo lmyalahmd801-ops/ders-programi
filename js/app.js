@@ -599,6 +599,42 @@ function viewBugun() {
   `;
 }
 
+function exportExamsICS() {
+  const exams = store.list("exams").slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!exams.length) { toast(t("sinav.noExams", "Hiç sınav yok"), "err"); return; }
+  const esc2 = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ders Programi//TR", "CALSCALE:GREGORIAN"];
+  for (const e of exams) {
+    const d = e.date.replace(/-/g, "");
+    const next = addDays(e.date, 1).replace(/-/g, "");
+    const title = subjectName(e.subjectId) + (e.title ? " - " + e.title : "");
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${e.id}@ders-programi`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${d}`,
+      `DTEND;VALUE=DATE:${next}`,
+      `SUMMARY:${esc2(title)}`,
+      e.topics ? `DESCRIPTION:${esc2(e.topics)}` : "",
+      "BEGIN:VALARM",
+      "TRIGGER:-P1D",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:${esc2("Yarın sınav: " + subjectName(e.subjectId))}`,
+      "END:VALARM",
+      "END:VEVENT"
+    );
+  }
+  lines.push("END:VCALENDAR");
+  const blob = new Blob([lines.filter(Boolean).join("\r\n")], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ders-programi-sinavlar.ics";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(t("sinav.icsDone", "Takvim dosyası indirildi · telefondan takvimine aktar"), "ok");
+}
+
 function viewSinavlar() {
   const all = store.list("exams").sort((a, b) => (a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1);
   const upcoming = all.filter((e) => daysUntil(e.date) >= 0);
@@ -642,7 +678,10 @@ function viewSinavlar() {
   return `
     <div class="page-head">
       <div><h1>${t("page.sinavlar", "Sınavlar")}</h1><div class="sub">${t("sinav.sub", "Geri sayım, tarih ve konu takibi")}</div></div>
-      <div class="page-actions"><button class="btn" data-action="exam-add">+ ${t("sinav.addExam", "Sınav ekle")}</button></div>
+      <div class="page-actions">
+        <button class="btn btn-ghost" data-action="exam-ics">${t("sinav.ics", "Takvime aktar (.ics)")}</button>
+        <button class="btn" data-action="exam-add">+ ${t("sinav.addExam", "Sınav ekle")}</button>
+      </div>
     </div>
     ${upcoming.length ? `<div class="exam-list">${upcoming.map((e) => examItem(e)).join("")}</div>` : `<div class="empty"><strong>${t("sinav.empty", "Yaklaşan sınav yok")}</strong>${t("sinav.emptyHint", "Sınav tarihleri açıklandıkça ekle.")}</div>`}
     ${past.length ? `
@@ -1358,8 +1397,8 @@ async function runSync(silent = false) {
   try {
     setSyncBadge("pending", t("sync.syncing", "Eşitleniyor…"));
     const res = await sync.syncNow((msg) => setSyncBadge("pending", msg));
-    // Eski kayıtlardan gelen kopyaları temizle
-    const d1 = store.dedupe("exams", (r) => `${r.subjectId}|${r.date}`);
+    // Eski kayıtlardan gelen birebir kopyaları temizle
+    const d1 = store.dedupe("exams", (r) => `${r.subjectId}|${r.date}|${r.time || ""}|${r.title || ""}`);
     const d2 = store.dedupe("lessons", (r) => `${r.day}|${r.period}`);
     if (d1 || d2) store.persistAfterSync();
     toast(`${t("sync.done", "Eşitlendi")} · ${res.pushed} ${t("sync.sent", "gönderildi")}, ${res.pulled} ${t("sync.received", "alındı")}`, "ok");
@@ -1594,6 +1633,7 @@ document.addEventListener("click", async (e) => {
 
     /* sınavlar */
     case "exam-add": examForm(); break;
+    case "exam-ics": exportExamsICS(); break;
     case "exam-edit": { const x = store.find("exams", id); if (x) examForm(x); break; }
     case "exam-del": if (confirm("Sınav silinsin mi?")) store.remove("exams", id); break;
 
@@ -1716,7 +1756,7 @@ document.addEventListener("change", async (e) => {
   }
 
   if (input.matches("[data-upload]")) {
-    const subjectId = input.dataset.upload;
+    const subjectId = input.dataset.subject;
     const files = [...input.files];
     let ok = 0;
     for (const file of files) {
@@ -1855,7 +1895,7 @@ async function authFlow(mode, email, password) {
 })();
 
 // Eski kopya kayıtları temizle (ör. aynı sınavın iki kez eklenmesi)
-store.dedupe("exams", (r) => `${r.subjectId}|${r.date}`);
+store.dedupe("exams", (r) => `${r.subjectId}|${r.date}|${r.time || ""}|${r.title || ""}`);
 store.dedupe("lessons", (r) => `${r.day}|${r.period}`);
 
 store.subscribe(() => render());

@@ -11,6 +11,7 @@ import { LIBRARY } from "./books.js";
 import { BOOK_PAGES } from "./book-pages.js";
 import { OFFICIAL_LINKS, OFFICIAL_LINKS_GENERAL, OYSS_DATES, EXAM_SYSTEM, EXTRA_CURRICULUM } from "./content.js";
 import { makeT } from "./i18n.js";
+import { PRACTICE } from "./practice-data.js";
 
 /* ---------- yardımcılar ---------- */
 
@@ -955,6 +956,16 @@ function tabSenaryolar(subject) {
       </a>`).join("")}
     </div>`;
 
+  const practice = PRACTICE[subject.id] || [];
+  const practiceBlock = practice.length ? `
+    <div class="section-title"><h2>${t("ders.practice", "Pratik sorular")}</h2><span class="hint">${t("ders.unofficial", "resmî değil")} · ${practice.length}</span></div>
+    ${practice.map((p, i) => `
+      <div class="card scenario-card">
+        <div class="sc-meta">${esc(p.topic || "")}${p.code ? ` · ${esc(p.code)}` : ""}</div>
+        <div class="q">${i + 1}. ${esc(p.q)}</div>
+        <details><summary>${t("ders.showAnswer", "Cevabı göster")}</summary><div class="a">${esc(p.a)}</div></details>
+      </div>`).join("")}` : "";
+
   if (!data || !data.scenarios.length) {
     return `
       ${systemCard}
@@ -962,6 +973,7 @@ function tabSenaryolar(subject) {
         ${data && data.note ? esc(data.note) : t("ders.noScenarioHint", "Bu ders için ÖDSGM senaryo tablosu yayımlanmamış (seçmeli dersler için tablo yayımlanmıyor).")}
       </div>
       <p class="small muted" style="margin:12px 0">Senaryoların resmî tablosu ve örnek kâğıtlar için aşağıdaki bağlantılara bakabilirsin.</p>
+      ${practiceBlock}
       ${linksBlock}`;
   }
 
@@ -997,6 +1009,7 @@ function tabSenaryolar(subject) {
           </div>
         </div>`).join("")}
     </div>
+    ${practiceBlock}
     ${linksBlock}`;
 }
 
